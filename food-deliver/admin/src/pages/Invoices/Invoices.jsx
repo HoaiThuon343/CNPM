@@ -242,277 +242,277 @@ const Invoices = ({ url, user }) => {
                 <section className="panel empty-state">Đang tải hóa đơn…</section>
             ) : (
                 <div className={`invoice-workspace ${invoiceId ? 'has-selection' : ''}`}>
-                    <div className="invoice-main">
-                        <section className="panel">
-                            <div className="invoice-filters">
-                                <div className="invoice-tabs" aria-label="Trạng thái thanh toán">
-                                    {[['', 'Tất cả'], ...Object.entries(paymentNames)].map(
-                                        ([value, name]) => (
-                                            <button
-                                                key={value}
-                                                className={status === value ? 'active' : ''}
-                                                aria-pressed={status === value}
-                                                onClick={() => changeFilter('status', value)}
-                                            >
-                                                {name}
-                                                <span>
-                                                    {value
-                                                        ? invoices.filter(
-                                                              (invoice) => invoice.paymentStatus === value,
-                                                          ).length
-                                                        : invoices.length}
-                                                </span>
-                                            </button>
-                                        ),
-                                    )}
-                                </div>
-                                <div className="invoice-search">
-                                    <label className="field">
-                                        Tìm hóa đơn
-                                        <input
-                                            placeholder="Mã hóa đơn, mã đơn, tên, số điện thoại…"
-                                            value={params.get('search') || ''}
-                                            onChange={(event) => changeFilter('search', event.target.value)}
-                                        />
-                                    </label>
-                                    <label className="field">
-                                        Từ ngày
-                                        <input
-                                            type="date"
-                                            value={from}
-                                            onChange={(event) => changeFilter('from', event.target.value)}
-                                        />
-                                    </label>
-                                    <label className="field">
-                                        Đến ngày
-                                        <input
-                                            type="date"
-                                            value={to}
-                                            onChange={(event) => changeFilter('to', event.target.value)}
-                                        />
-                                    </label>
+                    <section className="panel invoice-filters" aria-label="Bộ lọc hóa đơn">
+                        <div className="invoice-tabs" aria-label="Trạng thái thanh toán">
+                            {[['', 'Tất cả'], ...Object.entries(paymentNames)].map(
+                                ([value, name]) => (
                                     <button
-                                        className="button button-light"
-                                        onClick={() => {
-                                            setParams({})
-                                            setDraftConditions([])
-                                            setAdvancedError('')
-                                        }}
+                                        key={value}
+                                        className={status === value ? 'active' : ''}
+                                        aria-pressed={status === value}
+                                        onClick={() => changeFilter('status', value)}
                                     >
-                                        Xóa bộ lọc
+                                        {name}
+                                        <span>
+                                            {value
+                                                ? invoices.filter(
+                                                      (invoice) => invoice.paymentStatus === value,
+                                                  ).length
+                                                : invoices.length}
+                                        </span>
                                     </button>
-                                </div>
-                                <details className="invoice-advanced">
-                                    <summary
-                                        onClick={(event) => {
-                                            if (!event.currentTarget.parentElement.open) {
-                                                setDraftConditions(conditions)
-                                                setAdvancedError('')
-                                            }
-                                        }}
-                                    >
-                                        Tìm kiếm nâng cao
-                                        {conditions.length ? ` (${conditions.length} điều kiện)` : ''}
-                                    </summary>
-                                    <form
-                                        onSubmit={(event) => {
-                                            event.preventDefault()
-                                            try {
-                                                readConditions(JSON.stringify(draftConditions))
-                                                changeFilter(
-                                                    'conditions',
-                                                    draftConditions.length
-                                                        ? JSON.stringify(draftConditions)
-                                                        : '',
-                                                )
-                                                setAdvancedError('')
-                                            } catch (error) {
-                                                setAdvancedError(error.message)
-                                            }
-                                        }}
-                                    >
-                                        {draftConditions.map((rule, index) => (
-                                            <div className="invoice-condition" key={index}>
-                                                <label className="field">
-                                                    Trường
-                                                    <select
-                                                        value={rule.field}
-                                                        onChange={(event) =>
-                                                            setDraftConditions((previous) =>
-                                                                previous.map((item, i) =>
-                                                                    i === index
-                                                                        ? {
-                                                                              field: event.target.value,
-                                                                              operator: 'eq',
-                                                                              value:
-                                                                                  event.target.value ===
-                                                                                  'paymentStatus'
-                                                                                      ? 'UNPAID'
-                                                                                      : '',
-                                                                          }
-                                                                        : item,
-                                                                ),
-                                                            )
-                                                        }
-                                                    >
-                                                        {Object.entries(fields).map(([key, name]) => (
-                                                            <option key={key} value={key}>
-                                                                {name}
-                                                            </option>
-                                                        ))}
-                                                    </select>
-                                                </label>
-                                                <label className="field">
-                                                    So sánh
-                                                    <select
-                                                        value={rule.operator}
-                                                        onChange={(event) =>
-                                                            setDraftConditions((previous) =>
-                                                                previous.map((item, i) =>
-                                                                    i === index
-                                                                        ? {
-                                                                              ...item,
-                                                                              operator: event.target.value,
-                                                                          }
-                                                                        : item,
-                                                                ),
-                                                            )
-                                                        }
-                                                    >
-                                                        {Object.entries(operators)
-                                                            .filter(
-                                                                ([key]) =>
-                                                                    rule.field !== 'paymentStatus' ||
-                                                                    ['eq', 'ne'].includes(key),
-                                                            )
-                                                            .map(([key, name]) => (
-                                                                <option key={key} value={key}>
-                                                                    {name}
-                                                                </option>
-                                                            ))}
-                                                    </select>
-                                                </label>
-                                                <label className="field">
-                                                    Giá trị
-                                                    {rule.field === 'paymentStatus' ? (
-                                                        <select
-                                                            value={rule.value}
-                                                            onChange={(event) =>
-                                                                setDraftConditions((previous) =>
-                                                                    previous.map((item, i) =>
-                                                                        i === index
-                                                                            ? {
-                                                                                  ...item,
-                                                                                  value: event.target.value,
-                                                                              }
-                                                                            : item,
-                                                                    ),
-                                                                )
-                                                            }
-                                                        >
-                                                            {Object.entries(paymentNames).map(
-                                                                ([key, name]) => (
-                                                                    <option key={key} value={key}>
-                                                                        {name}
-                                                                    </option>
-                                                                ),
-                                                            )}
-                                                        </select>
-                                                    ) : (
-                                                        <input
-                                                            required
-                                                            type={
-                                                                rule.field === 'createdAt' ? 'date' : 'number'
-                                                            }
-                                                            min={rule.field === 'createdAt' ? undefined : '0'}
-                                                            step={
-                                                                rule.field === 'createdAt'
-                                                                    ? undefined
-                                                                    : '0.01'
-                                                            }
-                                                            value={rule.value}
-                                                            onChange={(event) =>
-                                                                setDraftConditions((previous) =>
-                                                                    previous.map((item, i) =>
-                                                                        i === index
-                                                                            ? {
-                                                                                  ...item,
-                                                                                  value: event.target.value,
-                                                                              }
-                                                                            : item,
-                                                                    ),
-                                                                )
-                                                            }
-                                                        />
-                                                    )}
-                                                </label>
-                                                <button
-                                                    className="button button-light button-danger"
-                                                    type="button"
-                                                    aria-label={`Bỏ điều kiện ${index + 1}`}
-                                                    onClick={() =>
+                                ),
+                            )}
+                        </div>
+                        <div className="invoice-search">
+                            <label className="field">
+                                Tìm hóa đơn
+                                <input
+                                    placeholder="Mã hóa đơn, mã đơn, tên, số điện thoại…"
+                                    value={params.get('search') || ''}
+                                    onChange={(event) => changeFilter('search', event.target.value)}
+                                />
+                            </label>
+                            <label className="field">
+                                Từ ngày
+                                <input
+                                    type="date"
+                                    value={from}
+                                    onChange={(event) => changeFilter('from', event.target.value)}
+                                />
+                            </label>
+                            <label className="field">
+                                Đến ngày
+                                <input
+                                    type="date"
+                                    value={to}
+                                    onChange={(event) => changeFilter('to', event.target.value)}
+                                />
+                            </label>
+                            <button
+                                className="button button-light"
+                                onClick={() => {
+                                    setParams({})
+                                    setDraftConditions([])
+                                    setAdvancedError('')
+                                }}
+                            >
+                                Xóa bộ lọc
+                            </button>
+                        </div>
+                        <details className="invoice-advanced">
+                            <summary
+                                onClick={(event) => {
+                                    if (!event.currentTarget.parentElement.open) {
+                                        setDraftConditions(conditions)
+                                        setAdvancedError('')
+                                    }
+                                }}
+                            >
+                                Tìm kiếm nâng cao
+                                {conditions.length ? ` (${conditions.length} điều kiện)` : ''}
+                            </summary>
+                            <form
+                                onSubmit={(event) => {
+                                    event.preventDefault()
+                                    try {
+                                        readConditions(JSON.stringify(draftConditions))
+                                        changeFilter(
+                                            'conditions',
+                                            draftConditions.length
+                                                ? JSON.stringify(draftConditions)
+                                                : '',
+                                        )
+                                        setAdvancedError('')
+                                    } catch (error) {
+                                        setAdvancedError(error.message)
+                                    }
+                                }}
+                            >
+                                {draftConditions.map((rule, index) => (
+                                    <div className="invoice-condition" key={index}>
+                                        <label className="field">
+                                            Trường
+                                            <select
+                                                value={rule.field}
+                                                onChange={(event) =>
+                                                    setDraftConditions((previous) =>
+                                                        previous.map((item, i) =>
+                                                            i === index
+                                                                ? {
+                                                                      field: event.target.value,
+                                                                      operator: 'eq',
+                                                                      value:
+                                                                          event.target.value ===
+                                                                          'paymentStatus'
+                                                                              ? 'UNPAID'
+                                                                              : '',
+                                                                  }
+                                                                : item,
+                                                        ),
+                                                    )
+                                                }
+                                            >
+                                                {Object.entries(fields).map(([key, name]) => (
+                                                    <option key={key} value={key}>
+                                                        {name}
+                                                    </option>
+                                                ))}
+                                            </select>
+                                        </label>
+                                        <label className="field">
+                                            So sánh
+                                            <select
+                                                value={rule.operator}
+                                                onChange={(event) =>
+                                                    setDraftConditions((previous) =>
+                                                        previous.map((item, i) =>
+                                                            i === index
+                                                                ? {
+                                                                      ...item,
+                                                                      operator: event.target.value,
+                                                                  }
+                                                                : item,
+                                                        ),
+                                                    )
+                                                }
+                                            >
+                                                {Object.entries(operators)
+                                                    .filter(
+                                                        ([key]) =>
+                                                            rule.field !== 'paymentStatus' ||
+                                                            ['eq', 'ne'].includes(key),
+                                                    )
+                                                    .map(([key, name]) => (
+                                                        <option key={key} value={key}>
+                                                            {name}
+                                                        </option>
+                                                    ))}
+                                            </select>
+                                        </label>
+                                        <label className="field">
+                                            Giá trị
+                                            {rule.field === 'paymentStatus' ? (
+                                                <select
+                                                    value={rule.value}
+                                                    onChange={(event) =>
                                                         setDraftConditions((previous) =>
-                                                            previous.filter((_, i) => i !== index),
+                                                            previous.map((item, i) =>
+                                                                i === index
+                                                                    ? {
+                                                                          ...item,
+                                                                          value: event.target.value,
+                                                                      }
+                                                                    : item,
+                                                            ),
                                                         )
                                                     }
                                                 >
-                                                    Bỏ
-                                                </button>
-                                            </div>
-                                        ))}
-                                        {advancedError && (
-                                            <p className="form-error" role="alert">
-                                                {advancedError}
-                                            </p>
-                                        )}
-                                        <div className="toolbar">
-                                            <button
-                                                type="button"
-                                                className="button button-light"
-                                                disabled={draftConditions.length >= 12}
-                                                onClick={() =>
-                                                    setDraftConditions((previous) => [
-                                                        ...previous,
-                                                        {
-                                                            field: 'amount',
-                                                            operator: 'gte',
-                                                            value: '',
-                                                        },
-                                                    ])
-                                                }
-                                            >
-                                                Thêm điều kiện
-                                            </button>
-                                            <button className="button">Áp dụng điều kiện</button>
-                                        </div>
-                                    </form>
-                                </details>
-                                {filterError && (
+                                                    {Object.entries(paymentNames).map(
+                                                        ([key, name]) => (
+                                                            <option key={key} value={key}>
+                                                                {name}
+                                                            </option>
+                                                        ),
+                                                    )}
+                                                </select>
+                                            ) : (
+                                                <input
+                                                    required
+                                                    type={
+                                                        rule.field === 'createdAt' ? 'date' : 'number'
+                                                    }
+                                                    min={rule.field === 'createdAt' ? undefined : '0'}
+                                                    step={
+                                                        rule.field === 'createdAt'
+                                                            ? undefined
+                                                            : '0.01'
+                                                    }
+                                                    value={rule.value}
+                                                    onChange={(event) =>
+                                                        setDraftConditions((previous) =>
+                                                            previous.map((item, i) =>
+                                                                i === index
+                                                                    ? {
+                                                                          ...item,
+                                                                          value: event.target.value,
+                                                                      }
+                                                                    : item,
+                                                            ),
+                                                        )
+                                                    }
+                                                />
+                                            )}
+                                        </label>
+                                        <button
+                                            className="button button-light button-danger"
+                                            type="button"
+                                            aria-label={`Bỏ điều kiện ${index + 1}`}
+                                            onClick={() =>
+                                                setDraftConditions((previous) =>
+                                                    previous.filter((_, i) => i !== index),
+                                                )
+                                            }
+                                        >
+                                            Bỏ
+                                        </button>
+                                    </div>
+                                ))}
+                                {advancedError && (
                                     <p className="form-error" role="alert">
-                                        {filterError}
+                                        {advancedError}
                                     </p>
                                 )}
-                                <div className="invoice-summary">
-                                    <strong>
-                                        {rows.length} hóa đơn · Tổng phải thanh toán:{' '}
-                                        {formatMoney(total(rows))}
-                                    </strong>
-                                    <span>
-                                        Chưa thanh toán:{' '}
-                                        {formatMoney(
-                                            total(
-                                                rows.filter((invoice) => invoice.paymentStatus === 'UNPAID'),
-                                            ),
-                                        )}
-                                    </span>
-                                    <span>
-                                        Đã thanh toán:{' '}
-                                        {formatMoney(
-                                            total(rows.filter((invoice) => invoice.paymentStatus === 'PAID')),
-                                        )}
-                                    </span>
+                                <div className="toolbar">
+                                    <button
+                                        type="button"
+                                        className="button button-light"
+                                        disabled={draftConditions.length >= 12}
+                                        onClick={() =>
+                                            setDraftConditions((previous) => [
+                                                ...previous,
+                                                {
+                                                    field: 'amount',
+                                                    operator: 'gte',
+                                                    value: '',
+                                                },
+                                            ])
+                                        }
+                                    >
+                                        Thêm điều kiện
+                                    </button>
+                                    <button className="button">Áp dụng điều kiện</button>
                                 </div>
-                            </div>
+                            </form>
+                        </details>
+                        {filterError && (
+                            <p className="form-error" role="alert">
+                                {filterError}
+                            </p>
+                        )}
+                        <div className="invoice-summary">
+                            <strong>
+                                {rows.length} hóa đơn · Tổng phải thanh toán:{' '}
+                                {formatMoney(total(rows))}
+                            </strong>
+                            <span>
+                                Chưa thanh toán:{' '}
+                                {formatMoney(
+                                    total(
+                                        rows.filter((invoice) => invoice.paymentStatus === 'UNPAID'),
+                                    ),
+                                )}
+                            </span>
+                            <span>
+                                Đã thanh toán:{' '}
+                                {formatMoney(
+                                    total(rows.filter((invoice) => invoice.paymentStatus === 'PAID')),
+                                )}
+                            </span>
+                        </div>
+                    </section>
+                    <div className="invoice-main">
+                        <section className="panel">
                             {!rows.length ? (
                                 <div className="empty-state">
                                     {filterError
@@ -706,10 +706,10 @@ const Invoices = ({ url, user }) => {
                                                         <tr key={item.productId || index}>
                                                             <td>{item.name}</td>
                                                             <td>{item.quantity}</td>
-                                                            <td>{formatMoney(item.price)}</td>
+                                                            <td>{formatMoney(item.originalPrice ?? item.price)}</td>
                                                             <td>
                                                                 {formatMoney(
-                                                                    (toCents(item.price) * item.quantity) /
+                                                                    (toCents(item.originalPrice ?? item.price) * item.quantity) /
                                                                         100,
                                                                 )}
                                                             </td>

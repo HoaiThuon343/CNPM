@@ -7,7 +7,13 @@ import ProductDetail from '../../component/ProductDetail/ProductDetail'
 
 const Menu = ({ setShowLogin }) => {
   const { fetchProductList } = useContext(StoreContext)
-  useEffect(() => { fetchProductList() }, [fetchProductList])
+  useEffect(() => {
+    fetchProductList()
+    const refresh = () => { if (document.visibilityState === 'visible') fetchProductList(true) }
+    const timer = setInterval(refresh, 15000)
+    window.addEventListener('focus', refresh)
+    return () => { clearInterval(timer); window.removeEventListener('focus', refresh) }
+  }, [fetchProductList])
 
   const [category, setCategory] = useState('All')
   const [keyword, setKeyword] = useState('')

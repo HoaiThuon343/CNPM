@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { afterEach, mock, test } from 'node:test';
+import { afterEach, beforeEach, mock, test } from 'node:test';
 import mongoose from 'mongoose';
 import { toCents, formatMoney } from '../../shared/money.js';
 import productModel from '../models/productModel.js';
@@ -8,7 +8,10 @@ import customerModel from '../models/customerModel.js';
 import cartModel from '../models/cartModel.js';
 import cartDetailModel from '../models/cartDetailModel.js';
 import { placeOrder } from '../controllers/orderController.js';
+import Promotion from '../models/promotionModel.js';
+import { promotionalProducts } from '../../shared/productPromotions.js';
 
+beforeEach(() => mock.method(Promotion, 'find', () => ({ session() { return this; }, lean: async () => [] })));
 afterEach(() => mock.restoreAll());
 
 test('USD formatting keeps two digits without appending extra decimals', () => {
@@ -64,4 +67,24 @@ test('checkout computes USD totals from database prices using integer cents', as
     assert.equal(saved.amount, 14.25);
     assert.equal(result.amount, 14.25);
     assert.equal(cleared, true);
+});
+
+test('product promotions choose the lowest eligible price, round cents and honor dates, targets and cart minimums', () => {
+    const product = { _id: 'one', price: 10.05, category: 'Drinks' };
+    const base = { mode: 'automatic', active: true, target: 'categories', categories: ['drinks'], type: 'percent',
+        value: 15, minimum: 0, usageLimit: null, usedCount: 0, startsAt: '2020-01-01', endsAt: '2099-01-01' };
+    const offers = [{ ...base, _id: 'b' }, { ...base, _id: 'a', type: 'price', value: 7 },
+        { ...base, _id: 'c', value: 90, minimum: 20 }];
+    assert.equal(promotionalProducts([product], [offers[0]])[0].price, 8.54);
+    assert.equal(promotionalProducts([product], offers)[0].price, 7);
+    assert.equal(promotionalProducts([product], offers, 2000)[0].price, 1.00);
+    for (const change of [{ active: false }, { endsAt: '2020-01-02' }, { startsAt: '2099-01-01' },
+        { usageLimit: 1, usedCount: 1 }, { categories: ['bakery'] }, { mode: 'voucher' }]) {
+        assert.equal(promotionalProducts([product], [{ ...base, ...change }])[0].price, 10.05);
+    }
+    const selected = promotionalProducts([product], [{ ...base, _id: 'one', target: 'products', productIds: ['one'], type: 'fixed', value: 99 }])[0];
+    assert.equal(selected.price, 0);
+    assert.equal(selected.originalPrice, 10.05);
+    assert.equal(product.price, 10.05);
+    assert.equal(promotionalProducts([product], [{ ...base, maximumDiscount: 1 }])[0].price, 9.05);
 });

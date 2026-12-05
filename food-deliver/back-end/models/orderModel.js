@@ -17,6 +17,10 @@ const orderItemSchema = new mongoose.Schema(
             required: true,
             min: 0,
         },
+        originalPrice: { type: Number, min: 0 }, // Preserve prices already saved on historical orders.
+        automaticPromotionId: { type: mongoose.Schema.Types.ObjectId, ref: 'Promotion' },
+        automaticPromotionCode: String,
+        reservedQuantity: { type: Number, min: 0, default: 0 },
         quantity: {
             type: Number,
             required: true,

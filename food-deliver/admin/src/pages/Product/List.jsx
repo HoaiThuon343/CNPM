@@ -5,6 +5,17 @@ import { toast } from 'react-toastify'
 import { formatMoney } from '../../../../shared/money.js'
 import './Product.css'
 
+const iconPaths = {
+    edit: 'm16 3 5 5-12 12-6 1 1-6zM14 5l5 5',
+    delete: 'M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7M14 10v7',
+    add: 'M12 4v16M4 12h16',
+    all: 'M4 3v6a3 3 0 0 0 6 0V3M7 3v18M17 3v18M17 3c-4 4-4 10 0 10',
+    available: 'M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0zM16 12a4 4 0 1 1-8 0 4 4 0 0 1 8 0z',
+    unavailable: 'M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0zM8 12h8',
+}
+const MenuIcon = ({ name }) => <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"
+    strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={iconPaths[name]} /></svg>
+
 const List = ({ url, user }) => {
     const can = permission => user?.role === 'admin' || user?.permissions?.includes(permission)
     const [list, setList] = useState([])
@@ -33,6 +44,10 @@ const List = ({ url, user }) => {
     }, [url, token])
     useEffect(() => {
         load()
+        const refresh = () => { if (document.visibilityState === 'visible') load() }
+        const timer = setInterval(refresh, 15000)
+        window.addEventListener('focus', refresh)
+        return () => { clearInterval(timer); window.removeEventListener('focus', refresh) }
     }, [load])
     const changeStatus = async (item, status) => {
         setSaving(item._id)
@@ -79,7 +94,7 @@ const List = ({ url, user }) => {
                     <p>Quản lý món, giá bán và tình trạng phục vụ.</p>
                 </div>
                 {can('product.create') && <Link className="button" to="/products/add">
-                    ＋ Thêm món
+                    <MenuIcon name="add" /> Thêm món
                 </Link>}
             </div>
             {error && (
@@ -98,10 +113,11 @@ const List = ({ url, user }) => {
                             <button
                                 key={value}
                                 className={filter === value ? 'active' : ''}
+                                data-state={value}
                                 aria-pressed={filter === value}
                                 onClick={() => setFilter(value)}
                             >
-                                {label}
+                                <MenuIcon name={value} />{label}
                                 <span>{count}</span>
                             </button>
                         ))}
@@ -139,9 +155,10 @@ const List = ({ url, user }) => {
                                     <th>Món ăn</th>
                                     <th>Danh mục</th>
                                     <th>Giá bán</th>
-                                    <th>Đơn đặt (30 ngày)</th>
+                                    <th>Số lượng <span className="menu-column-subtitle">còn bán</span></th>
+                                    <th>Đơn đặt <span className="menu-column-subtitle">(30 ngày)</span></th>
                                     <th>Đang bán</th>
-                                    <th>Xử lý</th>
+                                    <th>Chỉnh sửa</th>
                                 </tr>
                             </thead>
                             <tbody>
@@ -151,24 +168,26 @@ const List = ({ url, user }) => {
                                             <div className="menu-food-name">
                                                 {item.image && <img src={`${url}/images/${item.image}`} alt="" />}
                                                 <div>
-                                                    <strong>{item.name}</strong>
-                                                    <small>{item.code || 'SP-' + item._id}</small>
+                                                    <strong title={item.name}>{item.name}</strong>
+                                                    <small title={item.code || 'SP-' + item._id}>{item.code || 'SP-' + item._id}</small>
                                                     {item.status === 'inactive' && <small>Ngừng bán</small>}
                                                 </div>
                                             </div>
                                         </td>
                                         <td>
-                                            {categories.find(
+                                            <span className="menu-category">{categories.find(
                                                 (group) =>
                                                     group.key === item.category?.toLocaleLowerCase('vi'),
-                                            )?.label || item.category}
+                                            )?.label || item.category}</span>
                                         </td>
-                                        <td>
+                                        <td className="menu-food-price">
                                             <strong>{formatMoney(item.price)}</strong>
                                         </td>
+                                        <td>{item.stock ?? <span className="menu-stock-unset">Chưa thiết lập</span>}</td>
                                         <td>{item.orderCount30 || 0}</td>
                                         <td>
-                                            <select
+                                            <div className="menu-status-select" data-status={item.status}>
+                                            <i aria-hidden="true" /><select
                                                 aria-label={`Trạng thái: ${item.name}`}
                                                 value={item.status}
                                                 disabled={Boolean(saving) || !can('product.update')}
@@ -178,17 +197,20 @@ const List = ({ url, user }) => {
                                                 <option value="out_of_stock">Tạm hết hàng</option>
                                                 <option value="inactive">Ngừng kinh doanh</option>
                                             </select>
+                                            </div>
                                         </td>
                                         <td>
-                                            {can('product.update') && <Link
-                                                className="button button-light"
+                                            <div className="menu-edit-actions">{can('product.update') && <Link
+                                                className="button button-light menu-action-icon"
+                                                aria-label={`Sửa món: ${item.name}`} title="Sửa món"
                                                 to="/products/update"
                                                 state={{ product: item }}
                                             >
-                                                Sửa món
+                                                <MenuIcon name="edit" />
                                             </Link>}
-                                            {can('product.delete') && <button className="button-link button-danger"
-                                                disabled={Boolean(saving)} onClick={() => remove(item)}>Xóa</button>}
+                                            {can('product.delete') && <button className="button button-light menu-action-icon menu-action-delete"
+                                                aria-label={`Xóa món: ${item.name}`} title="Xóa món"
+                                                disabled={Boolean(saving)} onClick={() => remove(item)}><MenuIcon name="delete" /></button>}</div>
                                         </td>
                                     </tr>
                                 ))}

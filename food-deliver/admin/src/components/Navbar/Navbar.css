@@ -4,8 +4,8 @@
     align-items: center;
     justify-content: space-between;
     padding: 0 clamp(18px, 2.4vw, 32px);
-    border-bottom: 1px solid #e8e9ed;
-    background: #fff;
+    border-bottom: 1px solid var(--admin-border);
+    background: var(--admin-surface);
     color: #171717;
     gap: 20px;
 }
@@ -45,8 +45,8 @@
     align-items: center;
     gap: 7px;
     flex-shrink: 0;
-    border: 1px solid #e8e9ed;
-    background: #f9fafb;
+    border: 1px solid var(--admin-border);
+    background: var(--admin-surface);
     padding: 7px 12px;
     border-radius: 999px;
     font-size: 13px;
@@ -67,7 +67,7 @@
     width: 33px;
     height: 33px;
     border-radius: 50%;
-    background: #ededf1;
+    background: #f5e3d7;
     font-size: 11px;
     font-weight: 600;
 }
@@ -113,14 +113,14 @@
     flex-shrink: 0;
     padding: 8px 14px;
     white-space: nowrap;
-    background: #fff;
-    border-color: #e1e4e9;
+    background: var(--admin-surface);
+    border-color: var(--admin-border);
     color: #171717;
     font-weight: 700;
 }
 
 .navbar .button-light:hover {
-    background: #f5f6f8;
+    background: var(--admin-soft);
 }
 
 @media (max-width: 1050px) {

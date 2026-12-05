@@ -9,7 +9,7 @@ const ProductItem = ({ id, name, price, description, image, setSelectedProduct, 
     const { addToCart, url } = useContext(StoreContext)
     const [localQuantity, setLocalQuantity] = useState(1)
 
-    const isAvailable = item?.status !== 'out_of_stock' && item?.status !== 'inactive'
+    const isAvailable = item?.status !== 'out_of_stock' && item?.status !== 'inactive' && item?.stock !== 0
 
     const handleSelectProduct = () => {
         if (setSelectedProduct) {
@@ -29,7 +29,7 @@ const ProductItem = ({ id, name, price, description, image, setSelectedProduct, 
             setLocalQuantity(1)
         } catch (error) {
             console.error('Failed to add item to cart:', error)
-            toast.error('Failed to add item to cart.')
+            toast.error(error.response?.data?.message || error.message || 'Failed to add item to cart.')
         }
     }
 
@@ -48,7 +48,7 @@ const ProductItem = ({ id, name, price, description, image, setSelectedProduct, 
                 <span className="food-item-summary">
                     <strong className="food-item-name">{name}</strong>
                     <span className="food-item-desc">{description}</span>
-                    <span>{item.category}{isAvailable ? '' : ' · Out of stock'}</span>
+                    <span>{item.category}{!isAvailable ? ' · Out of stock' : item.stock != null ? ` · ${item.stock} available` : ''}</span>
                 </span>
             </button>
             <div className="food-item-info">
@@ -65,14 +65,16 @@ const ProductItem = ({ id, name, price, description, image, setSelectedProduct, 
                     <button
                         type="button"
                         aria-label={`Increase quantity: ${name}`}
-                        disabled={!isAvailable}
+                        disabled={!isAvailable || (item.stock != null && localQuantity >= item.stock)}
                         onClick={() => setLocalQuantity((previous) => previous + 1)}
                     >
                         <img src={assets.add_icon_green} alt="" />
                     </button>
                 </div>
                 <div className="food-item-price-counter">
-                    <p className="food-item-price">{formatMoney(price)}</p>
+                    <p className="food-item-price">{formatMoney(price)}
+                        {item.originalPrice > price && <del>{formatMoney(item.originalPrice)}</del>}
+                    </p>
                     <button
                         type="button"
                         className="add-cart-btn"

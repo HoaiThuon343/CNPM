@@ -1,15 +1,17 @@
 
-import { useEffect, useState, useCallback } from "react";
+import { useEffect, useState, useCallback, useMemo } from "react";
 import { menu_list as defaultMenus } from "../assets/assets";
 import axios from "axios";
 import { StoreContext } from "./storeContext.js";
 import { toast } from "react-toastify";
 import { toCents } from '../../../shared/money.js';
+import { promotionalProducts } from '../../../shared/productPromotions.js';
 
 const StoreContextProvider = (props) => {
     const url = "http://localhost:4000";
 
-    const [product_list, setProductList] = useState([]);
+    const [products, setProductList] = useState([]);
+    const [promotions, setPromotions] = useState([]);
     const [categories, setCategories] = useState([]);
     const [loadingProductList, setLoadingProductList] = useState(true);
     const [memberCart, setCartItems] = useState({});
@@ -32,6 +34,10 @@ const StoreContextProvider = (props) => {
     const [category, setCategory] = useState("All");
 
     const cartItems = token ? memberCart : guestCart;
+    const product_list = useMemo(() => {
+        const subtotal = products.reduce((total, item) => total + toCents(item.price) * (cartItems[item._id] || 0), 0);
+        return promotionalProducts(products, promotions, subtotal);
+    }, [products, promotions, cartItems]);
     const menu_list = categories.map(category => ({
         menu_name: category.name,
         menu_image: defaultMenus.find(item => item.menu_name.toLocaleLowerCase('vi') === category.key)?.menu_image || defaultMenus[0].menu_image,
@@ -93,6 +99,9 @@ const StoreContextProvider = (props) => {
 
         if (!Number.isInteger(addQuantity) || addQuantity < 1) {
             throw new Error("Invalid product quantity.");
+        }
+        if (itemInfo.stock != null && Number(cartItems[itemId] || 0) + addQuantity > itemInfo.stock) {
+            throw new Error(`Only ${itemInfo.stock} portions available for ${itemInfo.name}.`);
         }
 
         if (!token) {
@@ -212,15 +221,17 @@ const StoreContextProvider = (props) => {
     };
 
     // Fetch product list
-    const fetchProductList = useCallback(async () => {
+    const fetchProductList = useCallback(async (silent = false) => {
         try {
-            const [response, groups] = await Promise.all([
+            const [response, groups, offers] = await Promise.all([
                 axios.get(`${url}/api/product/all`), axios.get(`${url}/api/product/categories`),
+                axios.get(`${url}/api/promotions/available`),
             ]);
 
             if (response.data.success) {
                 setProductList(response.data.data || []);
                 setCategories(groups.data.data || []);
+                setPromotions(offers.data.data || []);
             } else {
                 throw new Error(
                     response.data.message || "Failed to load products."
@@ -228,7 +239,7 @@ const StoreContextProvider = (props) => {
             }
         } catch (error) {
             console.error("Fetch product list error:", error);
-            toast.error("Could not load products.");
+            if (!silent) toast.error("Could not load products.");
         } finally {
             setLoadingProductList(false);
         }

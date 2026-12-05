@@ -5,7 +5,7 @@
     align-items: center;
     min-height: 100vh;
     padding: 24px;
-    background-color: #f4f5f9;
+    background-color: var(--admin-bg);
 }
 
 .admin-login-form {
@@ -53,7 +53,7 @@
 }
 
 .admin-login-field input:focus {
-    border-color: #667eea;
+    border-color: var(--admin-accent);
 }
 
 .admin-login-form button {
@@ -61,7 +61,7 @@
     padding: 13px;
     border: none;
     border-radius: 6px;
-    background-color: #24262b;
+    background-color: var(--admin-accent);
     color: white;
     font-size: 15px;
     font-weight: 600;
@@ -69,7 +69,7 @@
 }
 
 .admin-login-form button:hover:not(:disabled) {
-    background-color: #414550;
+    background-color: var(--admin-accent-hover);
 }
 
 .admin-login-form button:disabled {

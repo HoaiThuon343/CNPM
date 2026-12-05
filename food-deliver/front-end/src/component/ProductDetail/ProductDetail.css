@@ -188,3 +188,4 @@
 .animate-fade-in {
     animation: fade-in 0.2s ease-out forwards;
 }
+.food-item-detail-price del { display: block; margin-top: 4px; font-size: 18px; color: #8a8079; font-weight: 400; }

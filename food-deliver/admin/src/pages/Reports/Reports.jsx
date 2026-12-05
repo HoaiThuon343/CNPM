@@ -24,6 +24,33 @@ function formatCell(row, [key, , type]) {
     return row[key]
 }
 
+function revenueTable(rows, from, to, cycle) {
+    const periods = []
+    const date = new Date(from + 'T00:00:00Z')
+    const end = new Date(to + 'T00:00:00Z')
+    const sameYear = from.slice(0, 4) === to.slice(0, 4)
+    if (cycle !== 'day') date.setUTCDate(1)
+    if (cycle === 'quarter') date.setUTCMonth(Math.floor(date.getUTCMonth() / 3) * 3)
+    if (cycle === 'year') date.setUTCMonth(0)
+    while (date <= end) {
+        const day = date.toISOString().slice(0, 10)
+        const year = day.slice(0, 4)
+        const quarter = Math.ceil((date.getUTCMonth() + 1) / 3)
+        const key = cycle === 'quarter' ? `${year} – Q${quarter}` : day.slice(0, cycle === 'year' ? 4 : cycle === 'month' ? 7 : 10)
+        const label = cycle === 'quarter' ? `Quý ${quarter}${sameYear ? '' : '/' + year}` : cycle === 'month' ? `${day.slice(5, 7)}/${year}` : dayLabel(key)
+        periods.push([key, label, 'USD'])
+        if (cycle === 'day') date.setUTCDate(date.getUTCDate() + 1)
+        else date.setUTCMonth(date.getUTCMonth() + (cycle === 'year' ? 12 : cycle === 'quarter' ? 3 : 1))
+    }
+    const values = new Map(rows.map(row => [row.date, row]))
+    return {
+        columns: [['name', sameYear ? from.slice(0, 4) : 'Chỉ tiêu'], ...periods, ['total', 'Tổng cộng', 'USD']],
+        rows: [['amount', 'Tổng thu'], ['expenses', 'Tổng chi'], ['balance', 'Lợi nhuận']].map(([key, name]) => ({
+            name, total: sum(rows, key), ...Object.fromEntries(periods.map(([period]) => [period, values.get(period)?.[key] || 0])),
+        })),
+    }
+}
+
 function summaries(section, data, columns) {
     const { rows } = data
     if (section === 'stock') return [['Dưới mức tối thiểu', number.format(rows.filter(row => row.low).length)]]
@@ -43,31 +70,104 @@ function summaries(section, data, columns) {
     return cards
 }
 
-function RevenueChart({ rows }) {
-    const maximum = rows.reduce((max, row) => Math.max(max, row.amount), 1)
-    return (
+function periodTable(rows, periods, metric, label, field = 'year') {
+    const type = metric === 'count' ? 'number' : 'USD'
+    const keys = periods.map(([key]) => key)
+    const groups = new Map()
+    for (const row of rows) {
+        if (!groups.has(row.id)) groups.set(row.id, { name: row.name, period: row[field], total: 0, ...Object.fromEntries(keys.map(key => [key, 0])) })
+        const group = groups.get(row.id)
+        if (row[field] > group.period) { group.name = row.name; group.period = row[field] }
+        group[row[field]] += row[metric]
+        group.total += row[metric]
+    }
+    const values = [...groups.values()].sort((a, b) => b.total - a.total || a.name.localeCompare(b.name, 'vi'))
+    return {
+        columns: [['name', label], ...periods.map(([key, title]) => [key, title, type]), ['total', 'Tổng cộng', type]],
+        rows: [...values, { name: 'Tổng cộng', total: sum(values, 'total'), ...Object.fromEntries(keys.map(key => [key, sum(values, key)])) }],
+    }
+}
+
+function RevenueCharts({ table, cycle }) {
+    const rows = table.columns.slice(1, -1).map(([key, label]) => ({
+        key, label, income: table.rows[0][key], expenses: table.rows[1][key], balance: table.rows[2][key],
+    }))
+    const period = cycles[cycle].toLowerCase()
+    const maximum = rows.reduce((max, row) => Math.max(max, row.income, row.expenses), 100)
+    const magnitude = 10 ** Math.floor(Math.log10(maximum / 5))
+    const step = Math.max(1, Math.ceil(maximum / 5 / magnitude) * magnitude)
+    const ceiling = step * 5
+    const width = Math.max(1000, rows.length * 130 + 90)
+    const plot = { left: 90, height: 220, bottom: 240 }
+    const groupWidth = (width - plot.left - 20) / rows.length
+    const barWidth = Math.min(48, groupWidth / 3)
+    const legend = <div className="report-chart-legend">
+        <span><i className="report-income" />Tổng thu (Hóa đơn)</span>
+        <span><i className="report-expense" />Tổng chi (Phiếu nhập)</span>
+    </div>
+    return <>
         <section className="panel">
-            <div className="panel-heading"><h2>Biểu đồ doanh thu</h2></div>
-            <div className="report-chart" role="img" aria-label="Doanh thu theo kỳ, chi tiết trong bảng phía dưới">
-                {rows.map(row => (
-                    <div className="report-chart-column" key={row.date} title={`${dayLabel(row.date)} · ${money(row.amount, 'USD')}`}>
-                        <div className="report-chart-track">
-                            <div className="report-chart-bar" style={{ height: `${row.amount / maximum * 100}%` }} />
+            <div className="panel-heading"><h2>Thu – chi theo {period}</h2>{legend}</div>
+            <div className="report-donuts" style={{ gridTemplateColumns: `repeat(${rows.length}, minmax(170px, 1fr))` }}>
+                {rows.map(row => {
+                    const total = row.income + row.expenses
+                    const share = total ? row.income / total * 100 : 0
+                    return <div className="report-donut-period" key={row.key}>
+                        <div className="report-donut" role="img"
+                            aria-label={`${row.label}: tổng thu ${money(row.income, 'USD')}, tổng chi ${money(row.expenses, 'USD')}, chênh lệch ${money(row.balance, 'USD')}`}
+                            title={`Tổng thu: ${money(row.income, 'USD')} · Tổng chi: ${money(row.expenses, 'USD')}`}
+                            style={{ background: total ? `conic-gradient(#37977c 0% ${share}%, #c65a2c ${share}% 100%)` : '#ede9e5' }}>
+                            <div className="report-donut-center">
+                                <strong className={row.balance < 0 ? 'report-loss' : total ? 'report-gain' : ''}>{money(row.balance, 'USD')}</strong>
+                                <small>Chênh lệch</small>
+                            </div>
                         </div>
-                        <small>{dayLabel(row.date)}</small>
+                        <span>{row.label}</span>
                     </div>
-                ))}
+                })}
             </div>
         </section>
-    )
+        <section className="panel">
+            <div className="panel-heading"><h2>So sánh thu – chi theo {period}</h2>{legend}</div>
+            <div className="report-bar-scroll">
+                <svg className="report-bar-chart" viewBox={`0 0 ${width} 290`} style={{ minWidth: Math.max(640, rows.length * 90 + 90) }} role="img"
+                    aria-label={`So sánh tổng thu và tổng chi theo ${period}. Số liệu chi tiết trong bảng bên dưới.`}>
+                    {Array.from({ length: 6 }, (_, index) => {
+                        const y = plot.bottom - index / 5 * plot.height
+                        return <g key={index}>
+                            <line x1={plot.left} x2={width - 20} y1={y} y2={y} className="report-grid-line" />
+                            <text x={plot.left - 14} y={y + 5} textAnchor="end">{money(step * index, 'USD')}</text>
+                        </g>
+                    })}
+                    {rows.map((row, index) => {
+                        const center = plot.left + groupWidth * (index + 0.5)
+                        return <g key={row.key}>
+                            {[['income', 'Tổng thu', center - barWidth - 4], ['expenses', 'Tổng chi', center + 4]].map(([key, label, x]) => {
+                                const height = row[key] / ceiling * plot.height
+                                return <rect key={key} className={key === 'income' ? 'report-income' : 'report-expense'}
+                                    x={x} y={plot.bottom - height} width={barWidth} height={height} rx="6">
+                                    <title>{row.label} · {label}: {money(row[key], 'USD')}</title>
+                                </rect>
+                            })}
+                            <text x={center} y={plot.bottom + 30} textAnchor="middle">{row.label}</text>
+                        </g>
+                    })}
+                </svg>
+            </div>
+        </section>
+    </>
 }
 
 function ReportView({ section, url }) {
     const { title, columns, byYear, note } = reportSections[section]
     const stock = section === 'stock'
+    const yearly = section === 'staff' || section === 'customers'
+    const matrix = section === 'revenue' || section === 'products' || yearly
     const [filters, setFilters] = useState(() => ({
-        from: today().slice(0, 7) + '-01', to: today(), year: today().slice(0, 4),
-        quarter: '', cycle: 'day', status: '', supplier: '', ingredient: '',
+        from: today().slice(0, section === 'revenue' ? 4 : 7) + (section === 'revenue' ? '-01-01' : '-01'),
+        to: section === 'revenue' ? today().slice(0, 4) + '-12-31' : today(), year: today().slice(0, 4),
+        quarter: '', cycle: section === 'revenue' ? 'quarter' : 'day', status: '', supplier: '', ingredient: '',
+        fromYear: String(Number(today().slice(0, 4)) - 2), toYear: today().slice(0, 4), metric: 'count',
     }))
     const [result, setResult] = useState(null)
     const [lookup, setLookup] = useState({ suppliers: [], ingredients: [] })
@@ -83,7 +183,8 @@ function ReportView({ section, url }) {
         from = `${filters.year}-${String(first).padStart(2, '0')}-01`
         to = `${filters.year}-${String(last).padStart(2, '0')}-${last === 6 || last === 9 ? 30 : 31}`
     }
-    const valid = stock || (byYear ? yearValid : from && to && from <= to)
+    if (yearly) { from = filters.fromYear + '-01-01'; to = filters.toYear + '-12-31' }
+    const valid = stock || (yearly ? [filters.fromYear, filters.toYear].every(year => /^\d{4}$/.test(year) && Number(year) >= 1900) && filters.fromYear <= filters.toYear : byYear ? yearValid : from && to && from <= to)
     const params = new URLSearchParams(stock ? {} : { from, to })
     if (section === 'revenue') params.set('cycle', filters.cycle)
     if (section === 'invoices' && filters.status) params.set('status', filters.status)
@@ -116,11 +217,21 @@ function ReportView({ section, url }) {
 
     const current = valid && result?.key === requestKey ? result : null
     const data = current?.data
+    const table = data && section === 'revenue' ? revenueTable(data.rows, from, to, filters.cycle) :
+        data && section === 'products' ? periodTable(data.rows,
+            [1, 2, 3, 4].filter(quarter => !filters.quarter || quarter === Number(filters.quarter)).map(quarter => [String(quarter), `Quý ${quarter}`]),
+            'amount', 'Món ăn', 'quarter') :
+        data && yearly ? periodTable(data.rows,
+            Array.from({ length: Number(filters.toYear) - Number(filters.fromYear) + 1 }, (_, index) => {
+                const year = String(Number(filters.fromYear) + index)
+                return [year, year]
+            }), filters.metric, section === 'staff' ? 'Nhân viên' : 'Khách hàng') : { columns, rows: data?.rows || [] }
     const cards = data ? summaries(section, data, columns) : []
     const scope = stock ? 'Tồn kho hiện tại' : [
         `Từ ${dayLabel(from)} đến ${dayLabel(to)}`,
         section === 'revenue' && `Theo ${cycles[filters.cycle].toLowerCase()}`,
         section === 'invoices' && (paymentNames[filters.status] || 'Mọi trạng thái thanh toán'),
+        yearly && (filters.metric === 'count' ? 'Số hóa đơn' : 'Tổng tiền hóa đơn (USD)'),
         filters.supplier && lookup.suppliers.find(item => item._id === filters.supplier)?.name,
         filters.ingredient && lookup.ingredients.find(item => item._id === filters.ingredient)?.name,
     ].filter(Boolean).join(' · ')
@@ -132,7 +243,7 @@ function ReportView({ section, url }) {
         try {
             const { downloadReport } = await import('./reportExport')
             await downloadReport(format, {
-                section, title, scope, cards, note, columns, rows: data.rows, formatCell,
+                section, title, scope, cards, note, ...table, formatCell,
             })
         } catch {
             toast.error('Không xuất được báo cáo. Vui lòng thử lại.')
@@ -153,7 +264,13 @@ function ReportView({ section, url }) {
             </div>
             {!stock && (
                 <div className="panel toolbar report-filters">
-                    {byYear ? (
+                    {yearly ? <>
+                        <label className="field">Từ năm<input type="number" min="1900" max="9999" value={filters.fromYear} onChange={event => change('fromYear', event.target.value)} /></label>
+                        <label className="field">Đến năm<input type="number" min="1900" max="9999" value={filters.toYear} onChange={event => change('toYear', event.target.value)} /></label>
+                        <label className="field">Thống kê<select value={filters.metric} onChange={event => change('metric', event.target.value)}>
+                            <option value="count">Số hóa đơn</option><option value="amount">Tổng tiền hóa đơn (USD)</option>
+                        </select></label>
+                    </> : byYear ? (
                         <label className="field">Năm
                             <input type="number" min="1900" max="9999" value={filters.year} onChange={event => change('year', event.target.value)} />
                         </label>
@@ -216,17 +333,17 @@ function ReportView({ section, url }) {
                             ))}
                         </div>
                     )}
-                    {section === 'revenue' && data.rows.length > 0 && <RevenueChart rows={data.rows} />}
+                    {section === 'revenue' && <RevenueCharts table={table} cycle={filters.cycle} />}
                     <section className="panel">
                         <div className="panel-heading"><h2>Số liệu chi tiết</h2></div>
                         <div className="table-scroll">
-                            <table className="data-table">
-                                <thead><tr>{columns.map(([key, label]) => <th key={key} scope="col">{label}</th>)}</tr></thead>
+                            <table className={`data-table${matrix ? ' report-matrix' : ''}`}>
+                                <thead><tr>{table.columns.map(([key, label]) => <th key={key} scope="col">{label}</th>)}</tr></thead>
                                 <tbody>
-                                    {data.rows.map((row, index) => (
+                                    {table.rows.map((row, index) => (
                                         <tr key={index}>
-                                            {columns.map(column => (
-                                                <td key={column[0]}>
+                                            {table.columns.map(column => (
+                                                matrix && column[0] === 'name' ? <th key="name" scope="row">{row.name}</th> : <td key={column[0]}>
                                                     {column[0] === 'low' && row.low
                                                         ? <span className="badge badge-amber">{formatCell(row, column)}</span>
                                                         : formatCell(row, column)}
@@ -237,7 +354,7 @@ function ReportView({ section, url }) {
                                 </tbody>
                             </table>
                         </div>
-                        {!data.rows.length && <p className="empty-state">Không có dữ liệu báo cáo.</p>}
+                        {!data.rows.length && <p className="empty-state">Không có dữ liệu báo cáo trong kỳ đã chọn.</p>}
                     </section>
                     {note && <p className="muted report-note">{note}</p>}
                 </>

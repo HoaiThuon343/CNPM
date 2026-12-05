@@ -11,6 +11,10 @@
 .inventory-detail {
     min-width: 0;
 }
+.inventory-filter-panel {
+    grid-column: 1 / -1;
+    min-width: 0;
+}
 .inventory-detail {
     position: sticky;
     top: 20px;
@@ -41,23 +45,31 @@
 .inventory-main .button-link {
     padding: 0;
     font-weight: 800;
-    white-space: normal;
-    overflow-wrap: anywhere;
+    white-space: nowrap;
+    overflow-wrap: normal;
     text-align: left;
 }
 .inventory-main .button-link:focus-visible {
-    outline: 2px solid #6554c0;
+    outline: 2px solid var(--admin-accent);
     outline-offset: 3px;
 }
 .inventory-filters {
-    display: flex;
-    flex-wrap: wrap;
+    display: grid;
+    grid-template-columns: minmax(180px, 2fr) repeat(5, minmax(120px, 1fr));
     gap: 14px;
     padding: 18px 22px;
 }
-.inventory-filters .field:first-child {
-    flex: 1 1 190px;
+.inventory-filter-panel:not(:has(.inventory-tabs)) .inventory-filters {
+    grid-template-columns: minmax(180px, 1fr) minmax(160px, 210px);
 }
+.inventory-filters .field { min-width: 0; }
+.inventory-filters :is(input, select) { width: 100%; min-width: 0; }
+.inventory-page .inventory-main .data-table .inventory-code {
+    white-space: nowrap;
+    overflow-wrap: normal;
+    width: 1%;
+}
+.with-detail .inventory-main .data-table:has(.inventory-code) { table-layout: auto; }
 .inventory-page .data-table td,
 .inventory-page .data-table th {
     padding: 13px 15px;
@@ -75,7 +87,7 @@
 }
 .inventory-page tr:has(.button-link):is(:hover, :focus-within),
 .inventory-selected {
-    background: #f3f0fc;
+    background: var(--admin-soft);
 }
 .inventory-page .button {
     text-decoration: none;
@@ -143,6 +155,9 @@
     flex-wrap: wrap;
 }
 @media (max-width: 1000px) {
+    .inventory-filters {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
     .inventory-layout.with-detail {
         grid-template-columns: minmax(0, 1fr);
     }
@@ -156,6 +171,11 @@
     }
 }
 @media (max-width: 760px) {
+    .inventory-filters,
+    .inventory-filter-panel:not(:has(.inventory-tabs)) .inventory-filters {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+    .inventory-filters .field:first-child { grid-column: 1 / -1; }
     .inventory-page .page-heading {
         align-items: flex-start;
         flex-direction: column;

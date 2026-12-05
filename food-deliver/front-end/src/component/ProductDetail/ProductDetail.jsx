@@ -8,12 +8,13 @@ import axios from 'axios'
 import { useNavigate, useParams } from 'react-router-dom'
 
 const ProductDetail = ({ product: selectedProduct, onClose }) => {
-    const { url, addToCart } = useContext(StoreContext)
+    const { url, addToCart, product_list } = useContext(StoreContext)
     const { id } = useParams()
     const navigate = useNavigate()
     const [loadedProduct, setLoadedProduct] = useState(null)
     const [error, setError] = useState('')
-    const product = selectedProduct || loadedProduct
+    const savedProduct = selectedProduct || loadedProduct
+    const product = product_list.find(item => item._id === savedProduct?._id) || savedProduct
     const close = onClose || (() => navigate('/menu'))
     useEffect(() => {
         if (!id || selectedProduct) return
@@ -33,7 +34,7 @@ const ProductDetail = ({ product: selectedProduct, onClose }) => {
         }
     }, [product])
 
-    const isAvailable = product?.status !== 'out_of_stock' && product?.status !== 'inactive'
+    const isAvailable = product?.status !== 'out_of_stock' && product?.status !== 'inactive' && product?.stock !== 0
 
     const handleAddToCart = async () => {
         if (!isAvailable) return
@@ -44,7 +45,7 @@ const ProductDetail = ({ product: selectedProduct, onClose }) => {
             close()
         } catch (error) {
             console.error('Failed to add item to cart:', error)
-            toast.error('Failed to add item to cart.')
+            toast.error(error.response?.data?.message || error.message || 'Failed to add item to cart.')
         }
     }
 
@@ -94,10 +95,13 @@ const ProductDetail = ({ product: selectedProduct, onClose }) => {
                             {product.name}
                         </h2>
 
-                        <p className="food-item-detail-price">{formatMoney(product.price)}</p>
+                        <p className="food-item-detail-price">{formatMoney(product.price)}
+                            {product.originalPrice > product.price && <del>{formatMoney(product.originalPrice)}</del>}
+                        </p>
 
                         <p className="food-item-detail-desc">{product.description}</p>
                         <p>{product.category} · {isAvailable ? 'Available' : 'Out of stock'}</p>
+                        {isAvailable && product.stock != null && <p>Available: {product.stock}</p>}
                         {product.attributes && <p className="food-item-detail-desc" style={{ whiteSpace: 'pre-line' }}>{product.attributes}</p>}
 
                         <div className="food-item-detail-quantity-section">
@@ -114,7 +118,7 @@ const ProductDetail = ({ product: selectedProduct, onClose }) => {
                                 <img
                                     src={assets.add_icon_green}
                                     alt="Increase quantity"
-                                    onClick={() => setLocalQuantity((prev) => prev + 1)}
+                                    onClick={() => { if (isAvailable) setLocalQuantity(prev => Math.min(prev + 1, product.stock ?? Infinity)) }}
                                     className="counter-icon"
                                 />
                             </div>

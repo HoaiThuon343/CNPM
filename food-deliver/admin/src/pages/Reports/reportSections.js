@@ -4,8 +4,8 @@ const amount = ['amount', 'Tổng tiền', 'USD']
 export const reportSections = {
     revenue: {
         title: 'Doanh thu',
-        columns: [['date', 'Kỳ'], count, ['amount', 'Doanh thu', 'USD']],
-        note: 'Doanh thu được ghi nhận khi đơn đã hoàn thành và hóa đơn đã thanh toán, theo thời điểm điều kiện sau cùng được đáp ứng.',
+        columns: [['date', 'Kỳ'], ['amount', 'Tổng thu', 'USD'], ['expenses', 'Tổng chi', 'USD'], ['balance', 'Lợi nhuận', 'USD']],
+        note: 'Tổng thu lấy từ hóa đơn đã thanh toán của đơn hoàn thành, theo thời điểm điều kiện sau cùng được đáp ứng. Tổng chi lấy từ phiếu nhập USD đã xác nhận theo ngày xác nhận. Lợi nhuận = Tổng thu − Tổng chi nhập hàng, chưa trừ chi phí vận hành khác.',
     },
     invoices: {
         title: 'Thống kê hóa đơn',
@@ -13,20 +13,19 @@ export const reportSections = {
     },
     staff: {
         title: 'Hóa đơn theo nhân viên',
-        byYear: true,
         columns: [['name', 'Nhân viên lập hóa đơn'], count, amount],
+        note: 'Thống kê theo năm lập hóa đơn. Mỗi hàng là một nhân viên, mỗi cột là một năm; chọn số hóa đơn hoặc tổng tiền hóa đơn.',
     },
     customers: {
         title: 'Hóa đơn theo khách hàng',
-        byYear: true,
         columns: [['name', 'Khách hàng'], ['type', 'Loại khách'], count, amount],
-        note: 'Khách có tài khoản được nhóm theo tài khoản. Khách vãng lai được nhóm theo số điện thoại khi có.',
+        note: 'Thống kê theo năm lập hóa đơn, chọn số hóa đơn hoặc tổng tiền hóa đơn. Khách có tài khoản được nhóm theo tài khoản; khách vãng lai được nhóm theo số điện thoại khi có.',
     },
     products: {
         title: 'Doanh thu sản phẩm',
         byYear: true,
         columns: [['name', 'Món ăn'], ['quantity', 'Số lượng', 'number'], ['amount', 'Thành tiền món', 'USD']],
-        note: 'Thành tiền món lấy theo số lượng và đơn giá trên hóa đơn, trước giảm giá và chưa gồm phí giao hàng.',
+        note: 'Mỗi hàng là một món ăn, mỗi cột là một quý trong năm đã chọn. Thành tiền món lấy theo số lượng và đơn giá trên hóa đơn thuộc doanh thu chính thức, trước giảm giá và chưa gồm phí giao hàng.',
     },
     discounts: {
         title: 'Trước và sau giảm giá',

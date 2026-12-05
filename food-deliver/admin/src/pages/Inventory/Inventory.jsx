@@ -287,7 +287,7 @@ const Inventory = ({ url, user }) => {
     const page = Math.min(pages, Math.max(1, Math.trunc(Number(params.get('page'))) || 1))
     const columns = isPurchase ?
         ['Mã phiếu', 'Nhà cung cấp', ...(!selected ? [isHistory ? 'Ngày xác nhận' : 'Ngày lập', 'Người lập'] : []), 'Tổng tiền', 'Trạng thái'] :
-        isSupplier ? ['Mã', 'Nhà cung cấp', ...(!selected ? ['Điện thoại', 'Địa chỉ'] : []), 'Trạng thái'] :
+        isSupplier ? ['Mã', 'Nhà cung cấp', ...(!selected ? ['Người liên hệ', 'Điện thoại'] : []), 'Trạng thái'] :
             ['Mã', 'Nguyên liệu', ...(!selected ? ['Đơn vị', ...(isStock ? ['Tồn kho'] : []), 'Tối thiểu'] : []), 'Trạng thái']
     const detailFields = selected && (isPurchase ? {
         'Nhà cung cấp': selected.supplierName,
@@ -344,7 +344,7 @@ const Inventory = ({ url, user }) => {
                 </section>
             )}
             <div className={`inventory-layout ${selected ? 'with-detail' : ''}`}>
-                <section className="panel inventory-main">
+                <section className="panel inventory-filter-panel" aria-label="Bộ lọc kho hàng">
                     {isPurchase && (
                         <div className="tabs inventory-tabs">
                             {[['', 'Tất cả'], ['CONFIRMED', 'Lịch sử nhập hàng']].map(([value, label]) => (
@@ -382,13 +382,15 @@ const Inventory = ({ url, user }) => {
                         </>}
                     </div>
                     {badRange && <p className="form-error panel-body" role="alert">Ngày bắt đầu phải trước hoặc bằng ngày kết thúc.</p>}
+                </section>
+                <section className="panel inventory-main">
                     {loading ? <div className="empty-state">Đang tải…</div> : !rows.length ?
                         <div className="empty-state">{data ? 'Không có kết quả phù hợp.' : 'Chưa tải được dữ liệu kho.'}</div> : (
                             <Table columns={columns}>
                                 {rows.slice((page - 1) * 20, page * 20).map((item) => (
                                     <tr key={item._id} className={item._id === selectedId ? 'inventory-selected' : undefined}
                                         onClick={!isStock ? () => query('id', item._id) : undefined}>
-                                        <td>{!isStock ?
+                                        <td className="inventory-code">{!isStock ?
                                             <button className="button-link" aria-expanded={item._id === selectedId}
                                                 aria-controls={selected ? 'inventory-detail' : undefined}
                                                 onClick={(event) => { event.stopPropagation(); query('id', item._id) }}>{item.code}</button> :
@@ -398,8 +400,8 @@ const Inventory = ({ url, user }) => {
                                             {!selected && <><td>{dateText(purchaseDate(item))}</td><td>{item.createdByName}</td></>}
                                             <td>{purchaseMoney(item.total, item.currency)}</td>
                                         </> : <>
-                                            <td><strong>{item.name}</strong>{!selected && !isSupplier && item.description && <small>{item.description}</small>}</td>
-                                            {!selected && (isSupplier ? <><td>{item.phone}</td><td>{item.address}</td></> : <>
+                                            <td><strong>{item.name}</strong></td>
+                                            {!selected && (isSupplier ? <><td>{item.contact || 'Chưa bổ sung'}</td><td>{item.phone}</td></> : <>
                                                 <td>{item.unit}</td>{isStock && <td><strong>{quantityText(item.stock / 1000)}</strong></td>}
                                                 <td>{quantityText(item.minimum / 1000)}</td>
                                             </>)}

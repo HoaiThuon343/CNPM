@@ -47,14 +47,14 @@
     align-items: center;
     gap: 8px;
     padding: 9px 12px;
-    border: 1px solid #dfe3ea;
+    border: 1px solid var(--admin-border);
     background: white;
     border-radius: 8px;
     color: #606878;
     font-size: 14px;
 }
 .order-status-tabs button span {
-    background: #eef0f4;
+    background: #f5ebe4;
     padding: 1px 7px;
     border-radius: 5px;
     font-size: 12px;
@@ -62,12 +62,12 @@
 }
 .order-status-tabs button.active {
     color: #fff;
-    border-color: #6554c0;
-    background: #6554c0;
+    border-color: var(--admin-accent);
+    background: var(--admin-accent);
 }
 .order-status-tabs button.active span {
-    color: #4f4292;
-    background: #f3efff;
+    color: var(--admin-accent);
+    background: var(--admin-soft);
 }
 .orders-filters .toolbar {
     justify-content: space-between;
@@ -107,10 +107,10 @@
     cursor: pointer;
 }
 .orders-table tbody tr:is(:hover, :focus-within, .order-selected) {
-    background: #f3f0fc;
+    background: var(--admin-soft);
 }
 .order-code {
-    color: #6554c0;
+    color: var(--admin-accent);
     text-decoration: none;
     font-weight: 800;
     font-size: 14px;
@@ -211,7 +211,7 @@
     justify-content: space-between;
     gap: 16px;
     padding: 13px 0;
-    border-bottom: 1px solid #eef0f4;
+    border-bottom: 1px solid #f5ebe4;
 }
 .order-info > div:last-child {
     border-bottom: 0;
@@ -299,7 +299,7 @@
     color: white;
 }
 .order-timeline .current .timeline-dot {
-    background: #6554c0;
+    background: var(--admin-accent);
     color: white;
 }
 .order-timeline .cancelled .timeline-dot {

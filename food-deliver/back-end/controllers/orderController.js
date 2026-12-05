@@ -11,7 +11,7 @@ import customerModel from "../models/customerModel.js";
 import cartModel from "../models/cartModel.js";
 import cartDetailModel from "../models/cartDetailModel.js";
 import { toCents } from "../../shared/money.js";
-import { pricePromotion, promotionCode, releasePromotion } from "./promotionController.js";
+import { pricePromotion, promotionCode, releasePromotion, priceProductPromotions } from "./promotionController.js";
 
 const DELIVERY_CHARGE = 5;
 
@@ -37,8 +37,9 @@ const validItems = (items) =>
 const priceItems = async (items, checkPrice = false, session) => {
     const query = productModel.find({ _id: { $in: items.map((item) => item.productId) } });
     if (session) query.session(session);
-    const products = await query.lean();
-    await checkMenuProducts(products, session);
+    const originals = await query.lean();
+    await checkMenuProducts(originals, session);
+    const products = await priceProductPromotions(originals, items, session);
     const byId = new Map(products.map((product) => [String(product._id), product]));
     let subtotalCents = 0;
     const orderItems = items.map((item) => {
@@ -46,18 +47,41 @@ const priceItems = async (items, checkPrice = false, session) => {
         if (!product || product.status !== "active") {
             throw createHttpError("A product is unavailable. Please review your cart.", 409);
         }
+        if (product.stock != null && product.stock < item.quantity) throw createHttpError(`${product.name}: only ${product.stock} portions available.`, 409);
         const price = toCents(product.price);
         if (checkPrice && price !== toCents(item.price)) {
             throw createHttpError("Prices have changed. Please review the updated total and place your order again.", 409);
         }
         subtotalCents += price * item.quantity;
         return { productId: product._id, name: product.name, price: price / 100,
-            quantity: item.quantity, image: product.image };
+            ...(product.automaticPromotionId && { originalPrice: product.originalPrice, automaticPromotionId: product.automaticPromotionId, automaticPromotionCode: product.automaticPromotionCode }),
+            quantity: item.quantity, image: product.image, reservedQuantity: product.stock == null ? 0 : item.quantity };
     });
     if (!Number.isSafeInteger(subtotalCents + toCents(DELIVERY_CHARGE))) {
         throw createHttpError("Order amount is too large.");
     }
     return { subtotalCents, orderItems };
+};
+
+const reserveStock = async (items, session) => {
+    for (const item of items) {
+        if (!item.reservedQuantity) continue;
+        const product = await productModel.findOneAndUpdate({
+            _id: item.productId, status: 'active', stock: { $gte: item.reservedQuantity },
+        }, { $inc: { stock: -item.reservedQuantity } }, { new: true, session });
+        if (!product) throw createHttpError(`${item.name} no longer has enough portions. Please update your cart.`, 409);
+        if (product.stock === 0) await productModel.updateOne({ _id: product._id }, { $set: { status: 'out_of_stock' } }, { session });
+    }
+};
+
+const releaseStock = async (items, session) => {
+    for (const item of items) {
+        if (!item.reservedQuantity) continue;
+        await productModel.updateOne({ _id: item.productId, stock: { $type: 'number' } }, [
+            { $set: { stock: { $add: ['$stock', item.reservedQuantity] } } },
+            { $set: { status: { $cond: [{ $eq: ['$status', 'out_of_stock'] }, 'active', '$status'] } } },
+        ], { session });
+    }
 };
 
 const priceOrder = async (subtotalCents, code, session) => {
@@ -157,8 +181,10 @@ const guestOrder = async (req, res) => {
                 ...(note && { note }),
             }),
         );
-        const existingOrder = async () => {
-            const existing = await orderModel.findOne({ requestKey }).select("+requestHash");
+        const existingOrder = async (session) => {
+            const query = orderModel.findOne({ requestKey }).select("+requestHash");
+            if (session) query.session(session);
+            const existing = await query;
             if (existing && existing.requestHash !== requestHash) {
                 throw createHttpError("This request was already used with different order details.", 409);
             }
@@ -167,14 +193,17 @@ const guestOrder = async (req, res) => {
         // Recover an already-saved receipt, including orders created under the previous policy.
         const existing = await existingOrder();
         if (existing) return res.json({ success: true, order: orderView(existing) });
-        if (code) throw createHttpError("Sign in to use a promo code. Guest checkout is available at the regular COD total.", 403);
+        if (code) throw createHttpError("Sign in to use a promo code. Guest checkout is available with COD.", 403);
 
         let order;
         try {
             order = await mongoose.connection.transaction(async session => {
+                const previous = await existingOrder(session);
+                if (previous) return previous;
                 const { subtotalCents, orderItems } = await priceItems(requestedItems, true, session);
                 const pricing = await priceOrder(subtotalCents);
                 checkTotal(pricing.amount, expectedAmount);
+                await reserveStock(orderItems, session);
                 const [created] = await orderModel.create([{
                     ...pricing, orderCode: await orderModel.nextCode(session),
                     items: orderItems, address: deliveryAddress, trackingHash: hash(trackingCode),
@@ -236,9 +265,12 @@ const cancelPendingOrder = async (order, actor) => {
             throw createHttpError("This order has already been confirmed and cannot be cancelled.", 409);
         }
         if (cancelled.promotionId) await releasePromotion(cancelled.promotionId, session);
+        const automaticIds = [...new Set(cancelled.items.filter(item => item.automaticPromotionId).map(item => String(item.automaticPromotionId)))].sort();
+        for (const id of automaticIds) await releasePromotion(id, session);
+        await releaseStock(cancelled.items, session);
         return cancelled;
     };
-    return order.promotionId ? mongoose.connection.transaction(cancel) : cancel();
+    return order.promotionId || order.items.some(item => item.reservedQuantity || item.automaticPromotionId) ? mongoose.connection.transaction(cancel) : cancel();
 };
 
 const lookupGuestOrder = async (req, res) => {
@@ -333,7 +365,7 @@ const placeOrder = async (req, res) => {
                 .find({
                     cartId: cart._id,
                 })
-                .populate("productId", "name price image status category")
+                .populate("productId", "name price image status category stock")
                 .session(session);
 
             if (cartDetails.length === 0) {
@@ -364,6 +396,7 @@ const placeOrder = async (req, res) => {
                 if (!Number.isInteger(quantity) || quantity < 1) {
                     throw createHttpError("Invalid product quantity in cart.", 400);
                 }
+                if (product.stock != null && product.stock < quantity) throw createHttpError(`${product.name}: only ${product.stock} portions available.`, 409);
 
                 const priceCents = toCents(product.price);
                 subtotalCents += priceCents * quantity;
@@ -377,13 +410,26 @@ const placeOrder = async (req, res) => {
                     price: priceCents / 100,
                     quantity,
                     image: product.image,
+                    reservedQuantity: product.stock == null ? 0 : quantity,
                 });
             }
 
             await checkMenuProducts(cartDetails.map(detail => detail.productId), session);
+            const discounted = await priceProductPromotions(cartDetails.map(detail => detail.productId), orderItems, session);
+            subtotalCents = 0;
+            for (const item of orderItems) {
+                const product = discounted.find(product => String(product._id) === String(item.productId));
+                item.price = toCents(product.price) / 100;
+                if (product.automaticPromotionId) Object.assign(item, {
+                    originalPrice: product.originalPrice, automaticPromotionId: product.automaticPromotionId,
+                    automaticPromotionCode: product.automaticPromotionCode,
+                });
+                subtotalCents += toCents(item.price) * item.quantity;
+            }
             const code = promotionCode(req.body.promotionCode);
             const pricing = await priceOrder(subtotalCents, code, session);
             if (code || req.body.expectedAmount !== undefined) checkTotal(pricing.amount, req.body.expectedAmount);
+            await reserveStock(orderItems, session);
 
             const newOrder = new orderModel({
                 orderCode: await orderModel.nextCode(session),
@@ -581,6 +627,7 @@ const updateStatus = (req, res) =>
             order.confirmedByName = req.user.name;
             // Write the order first so concurrent confirmations serialize on the same document.
             await order.save({ session });
+            const subtotal = order.items.reduce((sum, item) => sum + toCents(item.originalPrice ?? item.price) * item.quantity, 0);
             return new invoiceModel({
                 invoiceCode: await invoiceModel.nextCode(session),
                 orderId: order._id,
@@ -588,10 +635,10 @@ const updateStatus = (req, res) =>
                 customerId: order.customerId,
                 items: order.items.toObject(),
                 address: order.address.toObject(),
-                subtotal: order.subtotal,
+                subtotal: subtotal / 100,
                 deliveryFee: order.deliveryFee,
-                totalBeforeDiscount: (toCents(order.subtotal) + toCents(order.deliveryFee)) / 100,
-                discountAmount: (toCents(order.subtotal) + toCents(order.deliveryFee) - toCents(order.amount)) / 100,
+                totalBeforeDiscount: (subtotal + toCents(order.deliveryFee)) / 100,
+                discountAmount: (subtotal + toCents(order.deliveryFee) - toCents(order.amount)) / 100,
                 promotionCode: order.promotionCode,
                 amount: order.amount,
                 createdBy: req.user.id,

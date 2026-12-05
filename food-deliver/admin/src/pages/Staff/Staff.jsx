@@ -3,6 +3,7 @@ import axios from 'axios'
 import { Link } from 'react-router-dom'
 import { toast } from 'react-toastify'
 import { formatMoney } from '../../../../shared/money.js'
+import IconButton from '../../components/IconButton'
 
 const workNames = { working: 'Đang làm việc', resigned: 'Đã nghỉ việc' }
 const profileFields = [
@@ -113,7 +114,11 @@ export default function Staff({ url, user }) {
         try {
             let path = '/roles'
             let values = form
-            if (form.type === 'profile') path = '/staff'
+            if (form.type === 'profile') {
+                path = '/staff'
+                const role = roles.find(item => item.name === form.position && item.status === 'active')
+                values = { ...form, ...(role && { roleId: role._id }) }
+            }
             if (form.type === 'link') {
                 path = '/staff/' + form.id + '/account'
                 values = form.mode === 'existing' ? { accountId: form.accountId } : { identifier: form.identifier, password: form.password }
@@ -200,20 +205,23 @@ export default function Staff({ url, user }) {
                     </table></div>
                 ) : rows.length === 0 ? <p className="empty-state">Không có kết quả phù hợp.</p> : (
                     <div className="table-scroll"><table className="data-table">
-                        <thead><tr>{(tab === 'roles' ? ['Vai trò', 'Mô tả', 'Quyền được cấp', 'Trạng thái', 'Xử lý'] :
-                            ['Mã nhân viên', 'Họ tên', 'Số điện thoại', 'Chức vụ', 'Trạng thái làm việc', 'Xử lý'])
+                        <thead><tr>{(tab === 'roles' ? ['Vai trò', 'Mô tả', 'Quyền được cấp', 'Trạng thái', 'Chỉnh sửa'] :
+                            ['Mã nhân viên', 'Họ tên', 'Số điện thoại', 'Chức vụ', 'Trạng thái làm việc', 'Chỉnh sửa'])
                             .map(label => <th key={label}>{label}</th>)}</tr></thead>
                         <tbody>{rows.map(item => <tr key={item._id} onClick={() => tab === 'staff' && openDetail(item)}>
                             {tab === 'roles' ? <>
                                 <td>{item.name}</td><td>{item.description}</td><td>{item.permissions.length} quyền</td>
                                 <td>{item.status === 'active' ? 'Đang sử dụng' : 'Ngừng sử dụng'}</td>
-                                <td><button className="button-link" disabled={saving} onClick={() => openRole(item)}>Sửa</button>
-                                    <button className="button-link button-danger" disabled={saving} onClick={() => removeRole(item)}>Xóa</button></td>
+                                <td><div className="table-actions">
+                                    <IconButton icon="edit" label={`Sửa vai trò ${item.name}`} disabled={saving} onClick={() => openRole(item)} />
+                                    <IconButton icon="delete" label={`Xóa vai trò ${item.name}`} disabled={saving} onClick={() => removeRole(item)} />
+                                </div></td>
                             </> : <>
                                 <td><button className="button-link" onClick={event => { event.stopPropagation(); openDetail(item) }}>{item.staffCode}</button></td>
                                 <td>{item.name}</td><td>{item.phone || 'Chưa bổ sung'}</td><td>{item.position || 'Chưa bổ sung'}</td>
                                 <td>{workNames[item.workStatus]}</td>
-                                <td>{admin && <button className="button-link" disabled={saving} onClick={event => { event.stopPropagation(); openProfile(item) }}>Sửa hồ sơ</button>}</td>
+                                <td>{admin && <IconButton icon="edit" label={`Sửa hồ sơ ${item.name}`} disabled={saving}
+                                    onClick={event => { event.stopPropagation(); openProfile(item) }} />}</td>
                             </>}
                         </tr>)}</tbody>
                     </table></div>
@@ -243,8 +251,16 @@ export default function Staff({ url, user }) {
                     <div className="form-grid">
                         {form.type === 'profile' && <>
                             {profileFields.map(([key, label, type]) => <label key={key} className="field">{label}
-                                <input type={type} name={key} value={form[key]} onChange={change} required maxLength={250}
-                                    readOnly={key === 'staffCode' && Boolean(form.id)} />
+                                {key === 'position' ? <select name={key} value={form[key]} onChange={change} required>
+                                    <option value="">Chọn chức vụ</option>
+                                    {form.position && !roles.some(item => item.name === form.position) &&
+                                        <option value={form.position}>{form.position}</option>}
+                                    {roles.map(item => <option key={item._id} value={item.name} disabled={item.status !== 'active'}>
+                                        {item.name}{item.status !== 'active' ? ' (Ngừng sử dụng)' : ''}
+                                    </option>)}
+                                </select> : <input type={type} name={key} value={form[key]} onChange={change} required maxLength={250}
+                                    readOnly={key === 'staffCode' && Boolean(form.id)} />}
+                                {key === 'position' && <small>Chức vụ được chọn sẽ cấp quyền cho tài khoản liên kết.</small>}
                             </label>)}
                             <label className="field">Trạng thái làm việc<select name="workStatus" value={form.workStatus} onChange={change}>
                                 {Object.entries(workNames).map(([key, label]) => <option key={key} value={key}>{label}</option>)}

@@ -3,6 +3,7 @@ import mongoose from "mongoose";
 import categoryModel, { defaultCategories } from "../models/categoryModel.js";
 import orderModel from "../models/orderModel.js";
 import Invoice from "../models/invoiceModel.js";
+import Promotion from "../models/promotionModel.js";
 import { toCents } from "../../shared/money.js";
 import { writeFile, unlink } from "node:fs/promises";
 import { randomUUID } from "node:crypto";
@@ -67,13 +68,17 @@ const categoryValues = body => {
     if (!name || name.length > 80 || description.length > 500) fail("Tên danh mục từ 1–80 ký tự, mô tả tối đa 500 ký tự.");
     const status = body.status || "active";
     if (!["active", "inactive"].includes(status)) fail("Trạng thái danh mục không hợp lệ.");
-    return { name, key: keyOf(name), description, status };
+    const values = { name, key: keyOf(name), description, status };
+    if (body.code !== undefined) {
+        const code = text(body.code).toUpperCase();
+        if (!code || code.length > 120) fail("Nhập mã danh mục từ 1–120 ký tự.");
+        values.code = code;
+    }
+    return values;
 };
 const addCategory = handle(async ({ body = {} }) => {
     const id = new mongoose.Types.ObjectId();
-    const code = text(body.code).toUpperCase() || "DM-" + id;
-    if (body.code !== undefined && (!text(body.code) || code.length > 120)) fail("Nhập mã danh mục từ 1–120 ký tự.");
-    return categoryModel.create({ _id: id, ...categoryValues(body), code });
+    return categoryModel.create({ _id: id, code: "DM-" + id, ...categoryValues(body) });
 }, 201);
 const updateCategory = handle(async ({ params, body = {} }) => {
     const values = categoryValues(body);
@@ -82,6 +87,10 @@ const updateCategory = handle(async ({ params, body = {} }) => {
             { $inc: { __v: 1 } }, { new: true, session });
         if (!category) fail("Không tìm thấy danh mục.", 404);
         await productModel.updateMany({ category: categoryMatch(category.key) }, { $set: { category: values.name } }, { session });
+        if (category.key !== values.key) await Promotion.updateMany(
+            { mode: 'automatic', target: 'categories', categories: category.key },
+            { $set: { 'categories.$[key]': values.key }, $inc: { __v: 1 } },
+            { arrayFilters: [{ key: category.key }], session });
         Object.assign(category, values);
         await category.save({ session });
         return category;
@@ -94,6 +103,8 @@ const removeCategory = handle(async ({ params }) => mongoose.connection.transact
     if (await productModel.exists({ category: categoryMatch(category.key) }).session(session)) {
         fail("Danh mục đang có món. Bạn có thể sửa trạng thái thành ngừng hiển thị.", 409);
     }
+    await Promotion.updateMany({ mode: 'automatic', categories: category.key },
+        { $pull: { categories: category.key }, $inc: { __v: 1 } }, { session });
     await categoryModel.deleteOne({ _id: category._id }, { session });
     return { message: "Đã xóa danh mục." };
 }));
@@ -106,6 +117,11 @@ const productValues = (body, creating = false) => {
         if (values[key].length > (key === "description" || key === "attributes" ? 2000 : 120)) fail("Thông tin món ăn quá dài.");
     }
     if (values.code) values.code = values.code.toUpperCase();
+    if (body.stock !== undefined) {
+        if (body.stock !== null && body.stock !== '' && !['number', 'string'].includes(typeof body.stock)) fail('Số lượng bán phải là số nguyên không âm.');
+        values.stock = body.stock === '' || body.stock === null ? null : Number(body.stock);
+        if (values.stock !== null && (!Number.isSafeInteger(values.stock) || values.stock < 0)) fail('Số lượng bán phải là số nguyên không âm.');
+    }
     if (body.price !== undefined || creating) {
         values.price = toCents(body.price) / 100;
         if (values.price <= 0) fail("Giá bán phải lớn hơn 0 USD.");
@@ -133,6 +149,7 @@ const updateProduct = handle(async ({ body = {} }, image) => {
         if (!product) fail("Không tìm thấy món ăn.", 404);
         if (body.category !== undefined) values.category = (await lockCategory(body.category, session,
             keyOf(body.category) === keyOf(product.category))).name;
+        if (values.stock > 0 && product.stock === 0 && product.status === 'out_of_stock' && values.status !== 'inactive') values.status = 'active';
         Object.assign(product, values);
         await product.save({ session, validateModifiedOnly: true });
         return product;

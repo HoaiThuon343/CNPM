@@ -90,6 +90,18 @@ const App = () => {
         }
     }, [logout, restore])
 
+    useEffect(() => {
+        const refresh = () => {
+            if (document.visibilityState === 'visible' && localStorage.getItem('token')) restore()
+        }
+        window.addEventListener('focus', refresh)
+        document.addEventListener('visibilitychange', refresh)
+        return () => {
+            window.removeEventListener('focus', refresh)
+            document.removeEventListener('visibilitychange', refresh)
+        }
+    }, [restore])
+
     const login = async (token) => {
         localStorage.setItem('token', token)
         if (!await restore()) {
@@ -178,7 +190,7 @@ const App = () => {
                                 <Route
                                     path="/access"
                                     element={
-                                        <section className="panel empty-state">
+                                        home !== '/access' ? <Navigate to={home} replace /> : <section className="panel empty-state">
                                             <h2>Chưa có chức năng được cấp</h2>
                                             <p>Liên hệ quản trị viên để được cấp quyền.</p>
                                         </section>

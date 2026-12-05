@@ -1,8 +1,8 @@
 .sidebar {
     width: 245px;
-    background: #ffd700;
-    color: #171717;
-    border-right: 1px solid #e6c000;
+    background: var(--admin-bg);
+    color: var(--admin-text);
+    border-right: 1px solid var(--admin-border);
     position: fixed;
     inset: 0 auto 0 0;
     display: flex;
@@ -11,7 +11,7 @@
 }
 
 .sidebar-brand {
-    background: #ffd700;
+    background: var(--admin-bg);
     height: 88px;
     min-height: 88px;
     flex-shrink: 0;
@@ -21,7 +21,7 @@
     gap: 10px;
     font-weight: 700;
     font-size: 20px;
-    border-bottom: 1px solid #e6c000;
+    border-bottom: 1px solid var(--admin-border);
     flex-wrap: wrap;
 }
 
@@ -36,7 +36,7 @@
 .sidebar-brand small {
     font-size: 10px;
     letter-spacing: 1.5px;
-    color: #242833;
+    color: #793611;
     margin-left: 40px;
     margin-top: -7px;
 }
@@ -49,7 +49,7 @@
 .nav-label {
     font-size: 12px;
     letter-spacing: 1.2px;
-    color: #242424;
+    color: #793611;
     font-weight: 700;
     margin: 22px 12px 10px;
 }
@@ -65,7 +65,7 @@
     padding: 11px 13px;
     margin: 4px 0;
     border-radius: 7px;
-    color: #171717;
+    color: var(--admin-text);
     font-size: 15px;
     font-weight: 600;
     text-decoration: none;
@@ -85,19 +85,19 @@
 }
 
 .sidebar nav a:hover {
-    background: #ffcc00;
+    background: var(--admin-soft);
 }
 
 .sidebar nav a.active {
-    background: #ffbf00;
-    color: #171717;
+    background: var(--admin-selected);
+    color: var(--admin-text);
     font-weight: 700;
 }
 
 .sidebar-footer {
-    background: #ffd700;
+    background: var(--admin-bg);
     margin-top: auto;
-    border-top: 1px solid #e6c000;
+    border-top: 1px solid var(--admin-border);
     padding: 20px 25px;
     display: grid;
     gap: 5px;
@@ -105,14 +105,14 @@
 }
 
 .sidebar-footer small {
-    color: #242833;
+    color: #793611;
 }
 
-.nav-group summary { display: flex; align-items: center; gap: 12px; padding: 11px 13px; color: #171717; font-size: 15px; font-weight: 600; cursor: pointer; list-style: none; border-radius: 7px; }
+.nav-group summary { display: flex; align-items: center; gap: 12px; padding: 11px 13px; color: var(--admin-text); font-size: 15px; font-weight: 600; cursor: pointer; list-style: none; border-radius: 7px; }
 .nav-group summary::-webkit-details-marker { display: none; }
-.nav-group[open] > summary { color: #242833; font-weight: 700; }
-.nav-group summary:hover { background: #ffcc00; }
-.nav-group:has(a.active) > summary { background: #ffbf00; color: #171717; font-weight: 700; }
+.nav-group[open] > summary { color: #793611; font-weight: 700; }
+.nav-group summary:hover { background: var(--admin-soft); }
+.nav-group:has(a.active) > summary { background: var(--admin-soft); color: #9e3709; font-weight: 700; }
 .nav-chevron { margin-left: auto; }
 .sidebar .nav-submenu a { padding-left: 45px; font-size: 14px; }
 
@@ -125,7 +125,7 @@
     }
     .admin-shell:has(.invoice-sub, .inventory-detail, .orders-sub) .sidebar:is(:hover, :focus-within) {
         width: 245px;
-        box-shadow: 8px 0 24px #24283312;
+        box-shadow: 8px 0 24px #79361112;
     }
     .admin-shell:has(.invoice-sub, .inventory-detail, .orders-sub) .sidebar:not(:hover):not(:focus-within) .sidebar-brand {
         font-size: 0;
@@ -147,6 +147,16 @@
         padding: 12px;
         gap: 0;
     }
+}
+
+@media (min-width: 761px) and (max-width: 1200px) {
+    .admin-shell:has(.menu-admin-page) .admin-main { margin-left: 76px; }
+    .admin-shell:has(.menu-admin-page) .sidebar { width: 76px; }
+    .admin-shell:has(.menu-admin-page) .sidebar:is(:hover, :focus-within) { width: 245px; box-shadow: 8px 0 24px #24283312; }
+    .admin-shell:has(.menu-admin-page) .sidebar:not(:hover):not(:focus-within) .sidebar-brand { font-size: 0; justify-content: center; padding: 18px 0; gap: 0; }
+    .admin-shell:has(.menu-admin-page) .sidebar:not(:hover):not(:focus-within) :is(.sidebar-brand small, .nav-label, .sidebar-footer, .nav-submenu, .nav-chevron) { display: none; }
+    .admin-shell:has(.menu-admin-page) .sidebar:not(:hover):not(:focus-within) nav { padding: 16px 8px; }
+    .admin-shell:has(.menu-admin-page) .sidebar:not(:hover):not(:focus-within) :is(nav a, .nav-group summary) { font-size: 0; justify-content: center; padding: 12px; gap: 0; }
 }
 
 @media (max-width: 760px) {

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import axios from 'axios'
 import { toast } from 'react-toastify'
+import IconButton from '../../components/IconButton'
 import './Product.css'
 
 export default function Categories({ url }) {
@@ -65,11 +66,11 @@ export default function Categories({ url }) {
                     </div>
                     <h2>{item.name}</h2><small>{item.code}</small>
                     <p>{item.description}</p><p>{item.productCount} món ăn</p>
-                    <div className="toolbar">
-                        <button className="button button-light" disabled={saving} onClick={() => open(item)}>Sửa</button>
-                        <button className="button button-light button-danger" disabled={saving || item.productCount > 0}
+                    <div className="table-actions">
+                        <IconButton icon="edit" label={`Sửa danh mục ${item.name}`} disabled={saving} onClick={() => open(item)} />
+                        <IconButton icon="delete" label={`Xóa danh mục ${item.name}`} disabled={saving || item.productCount > 0}
                             title={item.productCount ? 'Danh mục có món chỉ được ngừng hiển thị' : 'Xóa danh mục'}
-                            onClick={() => remove(item)}>Xóa</button>
+                            onClick={() => remove(item)} />
                     </div>
                 </article>)}</div>}
             {form && <div className="modal-backdrop"><section className="modal" role="dialog" aria-modal="true" aria-labelledby="category-title">
@@ -77,7 +78,7 @@ export default function Categories({ url }) {
                     <button className="button button-light" disabled={saving} onClick={() => setForm(null)}>Đóng</button></div>
                 <form className="panel-body" onSubmit={save}>
                     <div className="form-grid">
-                        <label className="field full">Mã danh mục<input name="code" value={form.code} onChange={change} required maxLength={120} readOnly={Boolean(form._id)} /></label>
+                        <label className="field full">Mã danh mục<input name="code" value={form.code} onChange={change} required maxLength={120} /></label>
                         <label className="field full">Tên danh mục<input name="name" value={form.name} onChange={change} required maxLength={80} /></label>
                         <label className="field full">Mô tả<textarea name="description" value={form.description || ''} onChange={change} maxLength={500} rows={3} /></label>
                         <label className="field full">Trạng thái<select name="status" value={form.status || 'active'} onChange={change}>

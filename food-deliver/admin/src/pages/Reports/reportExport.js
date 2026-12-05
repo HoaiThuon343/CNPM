@@ -43,10 +43,20 @@ async function pdf({ title, scope, cards, note, columns, rows, formatCell }) {
         import('pdfmake/build/pdfmake.js'), import('pdfmake/build/vfs_fonts.js'),
     ])
     pdfMake.addVirtualFileSystem(fonts)
-    const body = [
-        columns.map(([, label]) => ({ text: label, bold: true })),
-        ...rows.map(row => columns.map(column => String(formatCell(row, column) ?? ''))),
-    ]
+    const tables = []
+    for (let start = 1; start < columns.length; start += 6) {
+        const part = columns.length <= 7 ? columns : [columns[0], ...columns.slice(start, start + 6)]
+        tables.push({
+            layout: 'lightHorizontalLines', margin: [0, 10, 0, 0],
+            ...(start > 1 && { pageBreak: 'before' }),
+            table: {
+                headerRows: 1, widths: part.map(() => '*'),
+                body: [part.map(([, label]) => ({ text: label, bold: true })),
+                    ...rows.map(row => part.map(column => String(formatCell(row, column) ?? '')))],
+            },
+        })
+        if (columns.length <= 7) break
+    }
     return pdfMake.createPdf({
         info: { title },
         pageSize: 'A4',
@@ -57,11 +67,7 @@ async function pdf({ title, scope, cards, note, columns, rows, formatCell }) {
             { text: scope, margin: [0, 0, 0, 8] },
             ...cards.map(([label, value]) => ({ text: `${label}: ${value}` })),
             ...(note ? [{ text: note, margin: [0, 8, 0, 0] }] : []),
-            {
-                layout: 'lightHorizontalLines',
-                margin: [0, 10, 0, 0],
-                table: { headerRows: 1, widths: columns.map(() => '*'), body },
-            },
+            ...tables,
         ],
     }).getBlob()
 }

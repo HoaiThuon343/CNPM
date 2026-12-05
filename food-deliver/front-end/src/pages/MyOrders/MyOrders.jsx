@@ -7,14 +7,21 @@ import { formatMoney } from '../../../../shared/money.js'
 import './MyOrders.css'
 
 const statuses = {
-    PENDING: 'Ch\u1edd x\u00e1c nh\u1eadn',
-    CONFIRMED: '\u0110\u00e3 x\u00e1c nh\u1eadn',
-    PREPARING: '\u0110ang chu\u1ea9n b\u1ecb',
-    DELIVERING: '\u0110ang giao',
-    COMPLETED: 'Ho\u00e0n th\u00e0nh',
-    CANCELLED: '\u0110\u00e3 h\u1ee7y',
+    PENDING: 'Awaiting confirmation',
+    CONFIRMED: 'Confirmed',
+    PREPARING: 'Preparing',
+    DELIVERING: 'Out for delivery',
+    COMPLETED: 'Completed',
+    CANCELLED: 'Cancelled',
 }
-const dateText = value => value ? new Date(value).toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' }) : 'Chưa ghi nhận'
+const dateText = value => value ? new Date(value).toLocaleString('en-GB', { timeZone: 'Asia/Ho_Chi_Minh' }) : 'Not recorded'
+const orderError = (error, fallback) => ({
+    400: 'Check your order details and try again.',
+    401: 'Please sign in again to access your orders.',
+    403: 'You do not have permission to access this order.',
+    404: 'Order not found. Check your order code and tracking code.',
+    409: 'The order status has changed. Refresh the order. Only orders awaiting confirmation can be cancelled.',
+})[error.response?.status] || fallback
 
 const MyOrders = () => {
     const { url, token } = useContext(StoreContext)
@@ -26,7 +33,6 @@ const MyOrders = () => {
     })
     const [selected, setSelected] = useState(receipt?.order || null)
     const [history, setHistory] = useState([])
-    const [filter, setFilter] = useState('')
     const [memberId, setMemberId] = useState(receipt?.memberOrderId || '')
     const memberRef = useRef(null)
     const [busy, setBusy] = useState(false)
@@ -57,7 +63,7 @@ const MyOrders = () => {
             )
             setHistory(data.data || [])
         } catch (error) {
-            toast.error(error.response?.data?.message || 'Không tải được đơn hàng.')
+            toast.error(orderError(error, 'Could not load your orders. Please try again.'))
         }
     }, [url, token])
     useEffect(() => {
@@ -98,7 +104,7 @@ const MyOrders = () => {
                     /* The codes can still be copied from the form. */
                 }
             } catch (error) {
-                setError(error.response?.data?.message || 'Không tra cứu được đơn. Vui lòng thử lại.')
+                setError(orderError(error, 'Could not track your order. Please try again.'))
             } finally {
                 setBusy(false)
             }
@@ -115,7 +121,7 @@ const MyOrders = () => {
     }, [receipt, lookup])
 
     const cancel = async (order, guest) => {
-        if (!window.confirm('Bạn muốn hủy đơn hàng này?')) return
+        if (!window.confirm('Cancel this order?')) return
         setBusy(true)
         setError('')
         try {
@@ -126,9 +132,9 @@ const MyOrders = () => {
             )
             if (guest) setSelected(data.order)
             else await loadHistory()
-            toast.success('Đã hủy đơn hàng.')
+            toast.success('Order cancelled.')
         } catch (error) {
-            setError(error.response?.data?.message || 'Không hủy được đơn hàng.')
+            setError(orderError(error, 'Could not cancel your order. Please try again.'))
             if (guest) {
                 try {
                     const { data } = await axios.post(`${url}/api/order/lookup`, credentials)
@@ -144,11 +150,11 @@ const MyOrders = () => {
     const copyCodes = async () => {
         try {
             await navigator.clipboard.writeText(
-                `Mã đơn: ${credentials.orderCode}\nMã tra cứu: ${credentials.trackingCode}`,
+                `Order code: ${credentials.orderCode}\nTracking code: ${credentials.trackingCode}`,
             )
-            toast.success('Đã sao chép hai mã.')
+            toast.success('Order and tracking codes copied.')
         } catch {
-            toast.info('Vui lòng chọn và sao chép hai mã trong ô bên trên.')
+            toast.info('Please select and copy the order and tracking codes from the fields above.')
         }
     }
     const renderOrder = (order, guest) => (
@@ -158,18 +164,20 @@ const MyOrders = () => {
                 <span className={`order-status status-${order.status}`}>
                     {statuses[order.status] || order.status}
                 </span>
+                {guest && <button type="button" className="order-close" aria-label="Close order details"
+                    disabled={busy} onClick={() => setSelected(null)}>X</button>}
             </div>
             <p>
                 {order.address?.name} · {order.address?.phone}
             </p>
             <p className="order-muted">{order.address?.address}</p>
-            {order.note && <p className="order-note"><strong>Ghi chú</strong><br />{order.note}</p>}
+            {order.note && <p className="order-note"><strong>Order note</strong><br />{order.note}</p>}
             <div className="order-lines">
                 {order.items.map((item, index) => (
                     <div key={item.productId || index}>
                         <span>
                             {item.name} × {item.quantity}
-                            <small className="order-muted">Đơn giá {formatMoney(item.price)}</small>
+                            <small className="order-muted">Unit price {formatMoney(item.price)}</small>
                         </span>
                         <span>{formatMoney(item.price * item.quantity)}</span>
                     </div>
@@ -177,24 +185,24 @@ const MyOrders = () => {
             </div>
             <div className="order-card-footer">
                 <div>
-                    <small>Tiền món {formatMoney(order.subtotal)} · Phí giao {formatMoney(order.deliveryFee)}</small>
+                    <small>Food subtotal {formatMoney(order.subtotal)} · Delivery fee {formatMoney(order.deliveryFee)}</small>
                     <strong>{formatMoney(order.amount)}</strong>
-                    {order.promotionCode && <small>Ưu đãi {order.promotionCode}: −{formatMoney(order.discountAmount)}</small>}
-                    <small>Thanh toán COD · {dateText(order.date)}</small>
+                    {order.promotionCode && <small>Promo code {order.promotionCode}: −{formatMoney(order.discountAmount)}</small>}
+                    <small>Payment COD · {dateText(order.date)}</small>
                     <small>
-                        {order.paymentStatus === 'PAID' ? 'Đã thanh toán COD' : 'Chưa thanh toán COD'}
+                        {order.paymentStatus === 'PAID' ? 'COD paid' : 'COD unpaid'}
                     </small>
                     {order.completedAt && (
-                        <small>Giao xong: {new Date(order.completedAt).toLocaleString('vi-VN')}</small>
+                        <small>Delivered on {dateText(order.completedAt)}</small>
                     )}
                 </div>
                 {order.status === 'PENDING' && (
                     <button disabled={busy} onClick={() => cancel(order, guest)}>
-                        Hủy đơn
+                        Cancel order
                     </button>
                 )}
             </div>
-            <ol className="customer-order-timeline" aria-label="Tiến trình đơn hàng">
+            <ol className="customer-order-timeline" aria-label="Order timeline">
                 {[
                     ['PENDING', order.date], ['CONFIRMED', order.confirmedAt],
                     ['PREPARING', order.preparingAt], ['DELIVERING', order.deliveringAt],
@@ -203,7 +211,7 @@ const MyOrders = () => {
                     .map(([step, time]) => <li key={step} aria-current={order.status === step ? 'step' : undefined}>
                         <strong>{statuses[step]}</strong>
                         <small>{time ? dateText(time) : Object.keys(statuses).indexOf(step) <= Object.keys(statuses).indexOf(order.status)
-                            ? 'Chưa ghi nhận thời điểm' : 'Chưa thực hiện'}</small>
+                            ? 'Time not recorded' : 'Not yet reached'}</small>
                     </li>)}
             </ol>
         </article>
@@ -211,14 +219,13 @@ const MyOrders = () => {
 
     return (
         <section className="my-orders">
-            <h2>{receipt ? 'Đặt hàng thành công' : 'Tra cứu đơn hàng'}</h2>
+            <h2>{receipt ? 'Order placed successfully' : 'Track an order'}</h2>
             <p className="order-muted">
-                Nhập mã đơn và mã tra cứu riêng để xem đơn. Bạn có thể hủy khi đơn còn chờ xác nhận.
+                Enter your order code and private tracking code to view your order. You can cancel while it is awaiting confirmation.
             </p>
             {receipt?.trackingCode && (
                 <p className="order-notice">
-                    Hãy giữ hai mã bên dưới để tra cứu trên thiết bị khác. Chỉ chia sẻ mã tra cứu với người
-                    bạn tin tưởng.
+                    Save both codes below to track your order on another device. Only share your tracking code with someone you trust.
                 </p>
             )}
             <form
@@ -229,7 +236,7 @@ const MyOrders = () => {
                 }}
             >
                 <label>
-                    Mã đơn
+                    Order code
                     <input
                         required
                         name="orderCode"
@@ -245,7 +252,7 @@ const MyOrders = () => {
                     />
                 </label>
                 <label>
-                    Mã tra cứu
+                    Tracking code
                     <input
                         required
                         name="trackingCode"
@@ -260,7 +267,7 @@ const MyOrders = () => {
                         autoComplete="off"
                     />
                 </label>
-                <button disabled={busy}>{busy ? 'Đang tải...' : 'Tra cứu'}</button>
+                <button disabled={busy}>{busy ? 'Loading...' : 'Track order'}</button>
             </form>
             {error && (
                 <p className="order-error" role="alert">
@@ -268,10 +275,10 @@ const MyOrders = () => {
                 </p>
             )}
             {selected && renderOrder(selected, true)}
-            {selected && <button onClick={copyCodes}>Sao chép hai mã</button>}
+            {selected && <button onClick={copyCodes}>Copy both codes</button>}
             {saved.length > 0 && (
                 <div className="saved-orders">
-                    <h3>Đơn đã lưu trên thiết bị này</h3>
+                    <h3>Orders saved on this device</h3>
                     {saved.map((item) => (
                         <button key={item.orderCode} disabled={busy} onClick={() => lookup(item)}>
                             {item.orderCode}
@@ -282,35 +289,30 @@ const MyOrders = () => {
             {token && (
                 <>
                     <div className="order-history-heading">
-                        <h3>Đơn hàng của tài khoản</h3>
-                        <select
-                            aria-label="Lọc trạng thái đơn"
-                            value={filter}
-                            onChange={(event) => setFilter(event.target.value)}
-                        >
-                            <option value="">Tất cả trạng thái</option>
-                            {Object.entries(statuses).map(([key, value]) => (
-                                <option value={key} key={key}>
-                                    {value}
-                                </option>
-                            ))}
-                        </select>
-                        <button onClick={loadHistory}>Làm mới</button>
+                        <h3>My orders</h3>
+                        <button onClick={loadHistory}>Refresh</button>
                     </div>
                     <div className="customer-orders-scroll"><table className="customer-orders-table">
-                        <thead><tr><th>Mã đơn</th><th>Ngày đặt</th><th>Tổng tiền</th><th>Trạng thái</th><th>Xem đơn</th></tr></thead>
-                        <tbody>{history.filter(order => !filter || order.status === filter).map(order => (
+                        <thead><tr><th>Order code</th><th>Placed on</th><th>Total</th><th>Status</th></tr></thead>
+                        <tbody>{history.map(order => (
                             <tr key={order._id} className={memberId === order._id ? 'selected-order' : ''}
+                                tabIndex={0}
+                                onKeyDown={event => {
+                                    if (event.key === 'Enter' || event.key === ' ') {
+                                        event.preventDefault()
+                                        setMemberId(order._id)
+                                    }
+                                }}
                                 onClick={() => setMemberId(order._id)}>
                                 <td>{order.orderCode || order._id}</td><td>{dateText(order.date)}</td>
                                 <td>{formatMoney(order.amount)}</td><td>{statuses[order.status]}</td>
-                                <td><button onClick={() => setMemberId(order._id)}>Chi tiết</button></td>
                             </tr>
                         ))}</tbody>
                     </table></div>
-                    {history.filter(order => !filter || order.status === filter).length === 0 && <p className="order-muted">Không có đơn hàng phù hợp.</p>}
-                    {memberOrder && <section ref={memberRef} className="customer-order-detail" aria-label="Chi tiết đơn của tôi">
-                        <div className="order-history-heading"><h3>Chi tiết đơn hàng</h3><button onClick={() => setMemberId('')}>Đóng</button></div>
+                    {history.length === 0 && <p className="order-muted">You have no orders yet.</p>}
+                    {memberOrder && <section ref={memberRef} className="customer-order-detail" aria-label="My order details">
+                        <div className="order-history-heading"><h3>Order details</h3><button type="button" className="order-close"
+                            aria-label="Close order details" onClick={() => setMemberId('')}>X</button></div>
                         {renderOrder(memberOrder, false)}
                     </section>}
                 </>

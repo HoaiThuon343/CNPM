@@ -9,12 +9,17 @@ const productSchema = new mongoose.Schema({
     description: { type: String, required: true, trim: true },
     category: { type: String, required: true, trim: true },
     price: { type: Number, required: true, min: 0.01, set: value => toCents(value) / 100 },
+    stock: { type: Number, min: 0, default: null, validate: value => value == null || Number.isSafeInteger(value) },
     status: {
         type: String,
         enum: ["active", "out_of_stock", "inactive"],
         default: "active"
     }
 }, { timestamps: true });
+
+productSchema.pre('validate', function () {
+    if (this.stock === 0 && this.status === 'active') this.status = 'out_of_stock';
+});
 
 const productModel = mongoose.models.Product ||
     mongoose.model("Product", productSchema, "foods");

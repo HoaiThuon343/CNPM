@@ -103,10 +103,10 @@
     font-size: 16px;
 }
 .food-item-price-counter {
-    display: flex;
-    justify-content: space-between;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
     align-items: center;
-    gap: 12px;
+    gap: 8px;
     margin-top: auto;
     padding-top: 14px;
     border-top: 1px solid #eeeeee;
@@ -114,12 +114,13 @@
 .food-item-price {
     margin: 0;
     color: tomato;
-    font-size: 24px;
+    font-size: clamp(18px, 1.6vw, 24px);
     font-weight: 600;
     white-space: nowrap;
 }
+.food-item-price del { display: block; margin-top: 3px; color: #8a8079; font-size: 14px; font-weight: 400; }
 .add-cart-btn {
-    padding: 11px 16px;
+    padding: 11px 12px;
     border: 0;
     border-radius: 24px;
     background: tomato;

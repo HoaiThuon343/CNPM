@@ -25,6 +25,7 @@ const Update = ({ url }) => {
         description: product?.description || '',
         category: product?.category || 'Fast food',
         price: product?.price ?? '',
+        stock: product?.stock ?? '',
         status: product?.status || 'active'
     })
 
@@ -163,11 +164,15 @@ const Update = ({ url }) => {
                             step="0.01"
                             required
                         />
+                        <label htmlFor="product-stock">Số lượng bán</label>
+                        <input id="product-stock" name="stock" type="number" min="0" step="1" value={data.stock} onChange={onChangeHandler} />
+                        <small>Số phần còn bán. Để trống nếu chưa thiết lập số lượng.</small>
                     </div>
                 </div>
                 <div className="product-field"><label htmlFor="product-attributes">Thuộc tính bổ sung</label>
                     <textarea id="product-attributes" name="attributes" value={data.attributes} onChange={onChangeHandler}
-                        maxLength={2000} rows={3} placeholder="Kích thước, lựa chọn đi kèm và thông tin phục vụ" /></div>
+                        maxLength={2000} rows={3} placeholder="Ví dụ: ly 350 ml, có sữa, dùng lạnh" />
+                    <small>Thông tin mô tả thêm trong chi tiết món, không tự tính phụ thu.</small></div>
 
                 <div className="product-field">
                     <label>Trạng thái</label>

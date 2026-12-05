@@ -116,6 +116,10 @@ const requireId = id => {
     if (!mongoose.isObjectIdOrHexString(id)) fail('Mã hồ sơ nhân viên không hợp lệ.');
     return id;
 };
+const activeRole = (filter, session) => roleModel.findOneAndUpdate(
+    { ...filter, status: 'active', deletedAt: null },
+    { $inc: { __v: 1 } }, { new: true, session },
+);
 const profileQuery = query => query.populate({
     path: 'userId', select: 'name email phone staffCode status roleId',
     populate: { path: 'roleId', select: 'name status' },
@@ -158,12 +162,14 @@ const saveStaff = operation(async ({ body = {}, user }) => {
         let staff = body.id ? await Staff.findById(requireId(body.id)).session(session) : new Staff(values);
         if (!staff) fail('Nhân viên không còn tồn tại.', 404);
         if (body.id && staff.staffCode !== values.staffCode) fail('Không được thay đổi mã nhân viên.');
+        const role = body.roleId ? await activeRole({ _id: requireId(body.roleId) }, session) : null;
+        if (body.roleId && (!role || role.name !== values.position)) fail('Chọn chức vụ đang sử dụng.');
         const wasResigned = staff.workStatus === 'resigned';
         Object.assign(staff, values);
         await staff.save({ session });
         if (staff.userId) {
             await userModel.updateOne({ _id: staff.userId, role: 'staff' }, {
-                $set: { name: staff.name, staffCode: staff.staffCode },
+                $set: { name: staff.name, staffCode: staff.staffCode, ...(role && { roleId: role._id }) },
                 ...(staff.workStatus === 'resigned' && !wasResigned && {
                     $inc: { sessionVersion: 1 },
                     $push: { statusHistory: { status: 'deactive', changedAt: new Date(), changedBy: user.id } },
@@ -207,6 +213,8 @@ const linkStaffAccount = operation(async ({ params, body = {} }) => {
         }
         account.staffCode = staff.staffCode;
         account.name = staff.name;
+        const role = staff.position ? await activeRole({ name: staff.position }, session) : null;
+        if (role) account.roleId = role._id;
         if (staff.workStatus === 'resigned') {
             account.status = 'deactive';
             account.sessionVersion = (account.sessionVersion || 0) + 1;
@@ -221,15 +229,13 @@ const assignStaffRole = operation(async ({ params, body = {} }) => transaction(a
     const staff = await Staff.findById(requireId(params.id)).session(session);
     if (!staff) fail('Nhân viên không còn tồn tại.', 404);
     if (!staff.userId) fail('Liên kết tài khoản trước khi gán vai trò.');
-    const role = await roleModel.findOneAndUpdate(
-        { _id: requireId(body.roleId), status: 'active', deletedAt: null },
-        { $inc: { __v: 1 } }, { new: true, session },
-    );
+    const role = await activeRole({ _id: requireId(body.roleId) }, session);
     if (!role) fail('Chọn vai trò đang sử dụng.');
     const account = await userModel.findOneAndUpdate(
         { _id: staff.userId, role: 'staff' }, { $set: { roleId: role._id } }, { new: true, session },
     );
     if (!account) fail('Tài khoản liên kết không còn tồn tại.', 409);
+    staff.position = role.name;
     // Serialize assignments with simultaneous employment/account updates.
     staff.markModified('userId');
     await staff.save({ session });

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import axios from 'axios'
 import { toast } from 'react-toastify'
+import IconButton from '../../components/IconButton'
 
 const roleNames = { user: 'Khách hàng', staff: 'Nhân viên', admin: 'Quản trị viên' }
 const dateText = value => value ? new Date(value).toLocaleString('vi-VN') : 'Chưa ghi nhận'
@@ -74,16 +75,16 @@ export default function User({ url, all = false }) {
                 </div>
                 {loading ? <p className="empty-state">Đang tải…</p> : users.length === 0 ? <p className="empty-state">Không có tài khoản phù hợp.</p> :
                     <div className="table-scroll"><table className="data-table">
-                        <thead><tr><th>Tài khoản</th><th>Định danh</th><th>Vai trò</th><th>Trạng thái</th><th>Ngày tạo</th><th>Cập nhật gần nhất</th><th>Xử lý</th></tr></thead>
+                        <thead><tr><th>Tài khoản</th><th>Định danh</th><th>Vai trò</th><th>Trạng thái</th><th>Ngày tạo</th><th>Cập nhật gần nhất</th><th>Chỉnh sửa</th></tr></thead>
                         <tbody>{users.map(item => <tr key={item._id} onClick={() => setSelectedId(item._id)}>
                             <td><button className="button-link" onClick={() => setSelectedId(item._id)}>{item.name}</button><br /><small>{item._id}</small></td>
                             <td>{item.email}<br />{item.phone}</td>
                             <td>{item.roleId?.name || roleNames[item.role]}</td>
                             <td>{item.status === 'active' ? 'Hoạt động' : 'Đã khóa'}</td>
                             <td>{dateText(item.createdAt)}</td><td>{dateText(item.updatedAt)}</td>
-                            <td><button className="button-link" disabled={saving} onClick={event => { event.stopPropagation(); changeStatus(item) }}>
-                                {item.status === 'active' ? 'Khóa' : 'Mở khóa'}
-                            </button></td>
+                            <td><IconButton icon={item.status === 'active' ? 'lock' : 'unlock'}
+                                label={item.status === 'active' ? 'Khóa tài khoản' : 'Mở khóa tài khoản'} disabled={saving}
+                                onClick={event => { event.stopPropagation(); changeStatus(item) }} /></td>
                         </tr>)}</tbody>
                     </table></div>}
                 <div className="panel-heading"><span>Trang {page}/{pages}</span><div className="toolbar">

@@ -65,14 +65,25 @@ const purchasesIn = (period, filters = {}) => Purchase.find({
 async function reportRows(section, period, query) {
     switch (section) {
         case 'revenue': {
-            const [invoices, orders] = await Promise.all([
+            const [invoices, orders, purchases] = await Promise.all([
                 revenueInvoices(period),
                 Order.find({ date: period, status: { $in: ['PENDING', 'CONFIRMED', 'PREPARING', 'DELIVERING'] } })
                     .select('amount').lean(),
+                purchasesIn(period, { currency: { $ne: 'VND' } }),
             ]);
             const rows = invoiceTotals(invoices, item => bucket(item.date, query.cycle),
                 item => ({ date: bucket(item.date, query.cycle) }));
-            return { rows, processing: sum(orders, order => toCents(order.amount)) };
+            const periods = new Map(rows.map(row => [row.date, { ...row, expenses: 0 }]));
+            for (const purchase of purchases) {
+                const date = bucket(purchase.confirmedAt, query.cycle);
+                if (!periods.has(date)) periods.set(date, { date, count: 0, amount: 0, expenses: 0 });
+                periods.get(date).expenses += purchaseAmount(purchase);
+            }
+            return {
+                rows: [...periods.values()].map(row => ({ ...row, balance: row.amount - row.expenses }))
+                    .sort((a, b) => a.date.localeCompare(b.date)),
+                processing: sum(orders, order => toCents(order.amount)),
+            };
         }
         case 'invoices': {
             const invoices = await Invoice.find({
@@ -85,14 +96,15 @@ async function reportRows(section, period, query) {
         }
         case 'staff': {
             const invoices = await Invoice.find({ createdAt: period })
-                .select('amount createdBy createdByName').sort({ createdAt: -1 }).lean();
-            return { rows: invoiceTotals(invoices, item => String(item.createdBy), item => ({
+                .select('amount createdBy createdByName createdAt').sort({ createdAt: -1 }).lean();
+            return { rows: invoiceTotals(invoices, item => `${item.createdBy}:${bucket(item.createdAt, 'year')}`, item => ({
+                id: String(item.createdBy), year: bucket(item.createdAt, 'year'),
                 name: item.createdByName || 'Chưa ghi nhận',
             }), true) };
         }
         case 'customers': {
             const invoices = await Invoice.find({ createdAt: period })
-                .select('amount customerId address.name address.phone').sort({ createdAt: -1 })
+                .select('amount customerId address.name address.phone createdAt').sort({ createdAt: -1 })
                 .populate({
                     path: 'customerId', select: 'userId',
                     populate: { path: 'userId', select: 'name' },
@@ -103,16 +115,19 @@ async function reportRows(section, period, query) {
                 const phone = item.address?.phone?.replace(/\D/g, '').replace(/^84(?=\d{9}$)/, '0');
                 return 'guest:' + (phone || item._id);
             };
-            return { rows: invoiceTotals(invoices, key, item => ({
+            return { rows: invoiceTotals(invoices, item => `${key(item)}:${bucket(item.createdAt, 'year')}`, item => ({
+                id: key(item), year: bucket(item.createdAt, 'year'),
                 name: item.customerId?.userId?.name || item.address?.name || 'Khách vãng lai',
                 type: item.customerId?._id ? 'Có tài khoản' : 'Khách vãng lai',
             }), true) };
         }
         case 'products': {
             const invoices = await revenueInvoices(period);
-            const items = invoices.flatMap(invoice => invoice.items);
-            const rows = groupBy(items, item => String(item.productId),
-                item => ({ name: item.name, quantity: 0, amount: 0 }),
+            const items = invoices.sort((a, b) => b.date - a.date).flatMap(invoice => invoice.items.map(item => ({
+                ...item, year: bucket(invoice.date, 'year'), quarter: bucket(invoice.date, 'quarter').split('Q')[1],
+            })));
+            const rows = groupBy(items, item => `${item.productId}:${item.year}:${item.quarter}`,
+                item => ({ id: String(item.productId), name: item.name, year: item.year, quarter: item.quarter, quantity: 0, amount: 0 }),
                 (row, item) => {
                     row.quantity += item.quantity;
                     row.amount += item.quantity * toCents(item.price);

@@ -3,6 +3,7 @@ import { after, afterEach, before, beforeEach, mock, test } from 'node:test';
 import express from 'express';
 import mongoose from 'mongoose';
 import productModel from '../models/productModel.js';
+import Promotion from '../models/promotionModel.js';
 import orderModel from '../models/orderModel.js';
 import orderRouter from '../routes/orderRoute.js';
 
@@ -55,6 +56,7 @@ beforeEach(() => {
     orders = [];
     let sequence = 0;
     mock.method(orderModel, 'nextCode', async () => `FD-${String(++sequence).padStart(4, '0')}`);
+    mock.method(Promotion, 'find', () => ({ session() { return this; }, lean: async () => [] }));
     mock.method(productModel, 'find', () => ({ session() { return this; }, lean: async () => products }));
     mock.method(orderModel, 'findOne', (filter) => {
         const matches = (order, query) => Object.entries(query).every(([key, value]) => key === '$or'
@@ -62,6 +64,7 @@ beforeEach(() => {
         const find = () =>
             orders.find(order => matches(order, filter)) || null;
         return {
+            session() { return this; },
             select() {
                 return this;
             },
