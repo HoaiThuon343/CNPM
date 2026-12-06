@@ -10,6 +10,8 @@ const ProductItem = ({ id, name, price, description, image, setSelectedProduct, 
     const [localQuantity, setLocalQuantity] = useState(1)
 
     const isAvailable = item?.status !== 'out_of_stock' && item?.status !== 'inactive' && item?.stock !== 0
+    const discounted = item?.originalPrice > price
+    const savings = discounted ? Number(((item.originalPrice - price) / item.originalPrice * 100).toFixed(1)) : 0
 
     const handleSelectProduct = () => {
         if (setSelectedProduct) {
@@ -42,13 +44,13 @@ const ProductItem = ({ id, name, price, description, image, setSelectedProduct, 
                 aria-label={`View details: ${name}`}
             >
                 <span className="food-item-img-container">
+                    {discounted && <span className="food-item-sale">{savings ? `Save ${savings}%` : 'Sale'}</span>}
                     {image ? <img className="food-item-image" src={`${url}/images/${image}`} alt={name} /> :
                         <span className="food-item-image" style={{ display: 'grid', placeItems: 'center' }}>No image available</span>}
                 </span>
                 <span className="food-item-summary">
                     <strong className="food-item-name">{name}</strong>
                     <span className="food-item-desc">{description}</span>
-                    <span>{item.category}{!isAvailable ? ' · Out of stock' : item.stock != null ? ` · ${item.stock} available` : ''}</span>
                 </span>
             </button>
             <div className="food-item-info">
@@ -72,8 +74,11 @@ const ProductItem = ({ id, name, price, description, image, setSelectedProduct, 
                     </button>
                 </div>
                 <div className="food-item-price-counter">
-                    <p className="food-item-price">{formatMoney(price)}
-                        {item.originalPrice > price && <del>{formatMoney(item.originalPrice)}</del>}
+                    <p className="food-item-price">
+                        <span className="food-item-price-row"><span>{formatMoney(price)}</span>
+                            {discounted && <small>{savings ? `-${savings}%` : 'Sale'}</small>}
+                        </span>
+                        {discounted && <del>{formatMoney(item.originalPrice)}</del>}
                     </p>
                     <button
                         type="button"
@@ -81,6 +86,10 @@ const ProductItem = ({ id, name, price, description, image, setSelectedProduct, 
                         onClick={handleUpdateCart}
                         disabled={!isAvailable}
                     >
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7"
+                            strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                            <path d="M2 3h3l3 13h11l3-10H6M9 21h.01M18 21h.01" />
+                        </svg>
                         {isAvailable ? 'Add to Cart' : 'Out of Stock'}
                     </button>
                 </div>
