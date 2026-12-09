@@ -201,7 +201,6 @@ const Invoices = ({ url, user }) => {
                   )
               )
           })
-    const total = (items) => items.reduce((sum, invoice) => sum + toCents(invoice.amount), 0) / 100
     const pages = Math.max(1, Math.ceil(rows.length / 20))
     const page = Math.min(pages, Math.max(1, Math.trunc(Number(params.get('page'))) || 1))
     const listUrl = `/invoices${params.size ? `?${params}` : ''}`
@@ -490,26 +489,6 @@ const Invoices = ({ url, user }) => {
                                 {filterError}
                             </p>
                         )}
-                        <div className="invoice-summary">
-                            <strong>
-                                {rows.length} hóa đơn · Tổng phải thanh toán:{' '}
-                                {formatMoney(total(rows))}
-                            </strong>
-                            <span>
-                                Chưa thanh toán:{' '}
-                                {formatMoney(
-                                    total(
-                                        rows.filter((invoice) => invoice.paymentStatus === 'UNPAID'),
-                                    ),
-                                )}
-                            </span>
-                            <span>
-                                Đã thanh toán:{' '}
-                                {formatMoney(
-                                    total(rows.filter((invoice) => invoice.paymentStatus === 'PAID')),
-                                )}
-                            </span>
-                        </div>
                     </section>
                     <div className="invoice-main">
                         <section className="panel">

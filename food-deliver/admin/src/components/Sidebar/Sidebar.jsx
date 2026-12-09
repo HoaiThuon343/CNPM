@@ -35,7 +35,7 @@ const Sidebar = ({ user, canViewOrders, canViewInvoices, canViewInventory, canMa
             <nav>
                 <p className="nav-label">TRANG CHỦ</p>
                 {canViewOrders && (
-                    <NavLink to="/orders">
+                    <NavLink title="Đơn hàng" to="/orders">
                         <span>▤</span>Đơn hàng
                     </NavLink>
                 )}
@@ -47,40 +47,40 @@ const Sidebar = ({ user, canViewOrders, canViewInvoices, canViewInventory, canMa
                             key={pathname.startsWith('/products')}
                             open={pathname.startsWith('/products')}
                         >
-                            <summary>
+                            <summary title="Quản lý thực đơn">
                                 <SidebarIcon name="menu" />Quản lý thực đơn<span className="nav-chevron">⌄</span>
                             </summary>
                             <div className="nav-submenu">
-                                {canBrowseProducts && <NavLink to="/products/list">Món ăn</NavLink>}
-                                {can('category.manage') && <NavLink to="/products/categories">Danh mục</NavLink>}
-                                {can('product.create') && <NavLink to="/products/add">Thêm món</NavLink>}
+                                {canBrowseProducts && <NavLink title="Món ăn" to="/products/list">Món ăn</NavLink>}
+                                {can('category.manage') && <NavLink title="Danh mục" to="/products/categories">Danh mục</NavLink>}
+                                {can('product.create') && <NavLink title="Thêm món" to="/products/add">Thêm món</NavLink>}
                             </div>
                         </details>}
                         {user.role === 'admin' && <>
-                        <NavLink to="/user">
+                        <NavLink title="Khách hàng" to="/user">
                             <SidebarIcon name="customers" />Khách hàng
                         </NavLink>
-                        <NavLink to="/accounts"><SidebarIcon name="staff" />Tài khoản</NavLink>
+                        <NavLink title="Tài khoản" to="/accounts"><SidebarIcon name="staff" />Tài khoản</NavLink>
                         </>}
-                        {can('staff.view') && <NavLink to="/staff"><SidebarIcon name="staff" />Nhân viên</NavLink>}
+                        {can('staff.view') && <NavLink title="Nhân viên" to="/staff"><SidebarIcon name="staff" />Nhân viên</NavLink>}
                     </>
                 )}
                 {canViewInventory && (
                     <>
                         <p className="nav-label">KHO HÀNG</p>
-                        <NavLink to="/inventory" end><span>▣</span>Tồn kho</NavLink>
-                        <NavLink to="/inventory/ingredients"><span>◇</span>Nguyên liệu</NavLink>
-                        <NavLink to="/inventory/suppliers"><SidebarIcon name="supplier" />Nhà cung cấp</NavLink>
-                        <NavLink to="/inventory/purchases"><SidebarIcon name="purchase" />Phiếu nhập</NavLink>
+                        <NavLink title="Tồn kho" to="/inventory" end><span>▣</span>Tồn kho</NavLink>
+                        <NavLink title="Nguyên liệu" to="/inventory/ingredients"><span>◇</span>Nguyên liệu</NavLink>
+                        <NavLink title="Nhà cung cấp" to="/inventory/suppliers"><SidebarIcon name="supplier" />Nhà cung cấp</NavLink>
+                        <NavLink title="Phiếu nhập" to="/inventory/purchases"><SidebarIcon name="purchase" />Phiếu nhập</NavLink>
                     </>
                 )}
                 {(canViewInvoices || canViewReports) && <p className="nav-label">TÀI CHÍNH</p>}
                 {canViewInvoices && (
                     <details className="nav-group" key={pathname.startsWith('/invoices')} open={pathname.startsWith('/invoices')}>
-                        <summary><SidebarIcon name="invoice" />Hóa đơn<span className="nav-chevron">⌄</span></summary>
+                        <summary title="Hóa đơn"><SidebarIcon name="invoice" />Hóa đơn<span className="nav-chevron">⌄</span></summary>
                         <div className="nav-submenu">
                             {[['', 'Danh sách hóa đơn'], ['UNPAID', 'Chưa thanh toán'], ['PAID', 'Đã thanh toán']].map(([status, name]) => (
-                                <NavLink key={status} to={`/invoices${status ? `?status=${status}` : ''}`}
+                                <NavLink key={status} title={name} to={`/invoices${status ? `?status=${status}` : ''}`}
                                     className={() => pathname.startsWith('/invoices') && invoiceStatus === status ? 'active' : ''}>
                                     {name}
                                 </NavLink>
@@ -90,10 +90,10 @@ const Sidebar = ({ user, canViewOrders, canViewInvoices, canViewInventory, canMa
                 )}
                 {canViewReports && (
                     <details className="nav-group" key={`reports-${pathname.startsWith('/reports')}`} open={pathname.startsWith('/reports')}>
-                        <summary><SidebarIcon name="report" />Báo cáo<span className="nav-chevron">⌄</span></summary>
+                        <summary title="Báo cáo"><SidebarIcon name="report" />Báo cáo<span className="nav-chevron">⌄</span></summary>
                         <div className="nav-submenu">
                             {Object.entries(reportSections).map(([section, { title }]) => (
-                                <NavLink key={section} to={section === 'revenue' ? '/reports' : `/reports/${section}`} end>
+                                <NavLink key={section} title={title} to={section === 'revenue' ? '/reports' : `/reports/${section}`} end>
                                     {title}
                                 </NavLink>
                             ))}
@@ -103,11 +103,11 @@ const Sidebar = ({ user, canViewOrders, canViewInvoices, canViewInventory, canMa
                 {canManagePromotions && (
                     <>
                         <p className="nav-label">TIẾP THỊ</p>
-                        <NavLink to="/promotions"><SidebarIcon name="offer" />Ưu đãi và mã giảm giá</NavLink>
+                        <NavLink title="Ưu đãi và mã giảm giá" to="/promotions"><SidebarIcon name="offer" />Ưu đãi và mã giảm giá</NavLink>
                     </>
                 )}
                 {!canViewOrders && !canViewInvoices && !canViewInventory && !canManagePromotions && !canViewReports && !canMenu && !can('staff.view') && user.role !== 'admin' &&
-                    <NavLink to="/access">Quyền truy cập</NavLink>}
+                    <NavLink title="Quyền truy cập" to="/access">Quyền truy cập</NavLink>}
             </nav>
             <div className="sidebar-footer">
                 <strong>FB</strong>

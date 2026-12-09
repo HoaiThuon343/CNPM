@@ -88,10 +88,34 @@ function periodTable(rows, periods, metric, label, field = 'year') {
     }
 }
 
-function RevenueCharts({ table, cycle }) {
-    const rows = table.columns.slice(1, -1).map(([key, label]) => ({
-        key, label, income: table.rows[0][key], expenses: table.rows[1][key], balance: table.rows[2][key],
-    }))
+function RevenueDonut({ row, onClose }) {
+    const total = row.income + row.expenses
+    const share = total ? row.income / total * 100 : 0
+    return <aside className="panel report-quarter-detail" id="report-quarter-detail" aria-label="Cơ cấu thu – chi của quý">
+        <div className="panel-heading"><div><h2>Cơ cấu thu – chi</h2>
+            <p>{row.label}{row.label.includes('/') ? '' : ' · ' + row.key.slice(0, 4)} · USD</p></div>
+            <button type="button" className="button button-light" aria-label="Đóng biểu đồ tròn" onClick={onClose}>×</button>
+        </div>
+        <div className="report-quarter-body">
+            <div className="report-donut" role="img"
+                aria-label={`${row.label}: tổng thu ${money(row.income, 'USD')}, tổng chi ${money(row.expenses, 'USD')}, chênh lệch ${money(row.balance, 'USD')}`}
+                style={{ background: total ? `conic-gradient(var(--report-income) 0% ${share}%, var(--report-expense) ${share}% 100%)` : '#ede9e5' }}>
+                <div className="report-donut-center">
+                    <strong className={row.balance < 0 ? 'report-loss' : total ? 'report-gain' : ''}>{money(row.balance, 'USD')}</strong>
+                    <small>Chênh lệch</small>
+                </div>
+            </div>
+            <dl className="report-quarter-values">
+                {[['income', 'Tổng thu', share], ['expenses', 'Tổng chi', total ? 100 - share : 0]].map(([key, label, percent]) =>
+                    <div key={key}><dt><i className={key === 'income' ? 'report-income' : 'report-expense'} />
+                        <span>{label}<small>{percent.toFixed(2)}%</small></span></dt><dd>{money(row[key], 'USD')}</dd></div>)}
+            </dl>
+        </div>
+    </aside>
+}
+
+function RevenueBarChart({ rows, cycle, selectedQuarter, onSelect }) {
+    const quarterly = cycle === 'quarter'
     const period = cycles[cycle].toLowerCase()
     const maximum = rows.reduce((max, row) => Math.max(max, row.income, row.expenses), 100)
     const magnitude = 10 ** Math.floor(Math.log10(maximum / 5))
@@ -101,36 +125,15 @@ function RevenueCharts({ table, cycle }) {
     const plot = { left: 90, height: 220, bottom: 240 }
     const groupWidth = (width - plot.left - 20) / rows.length
     const barWidth = Math.min(48, groupWidth / 3)
-    const legend = <div className="report-chart-legend">
-        <span><i className="report-income" />Tổng thu (Hóa đơn)</span>
-        <span><i className="report-expense" />Tổng chi (Phiếu nhập)</span>
-    </div>
-    return <>
-        <section className="panel">
-            <div className="panel-heading"><h2>Thu – chi theo {period}</h2>{legend}</div>
-            <div className="report-donuts" style={{ gridTemplateColumns: `repeat(${rows.length}, minmax(170px, 1fr))` }}>
-                {rows.map(row => {
-                    const total = row.income + row.expenses
-                    const share = total ? row.income / total * 100 : 0
-                    return <div className="report-donut-period" key={row.key}>
-                        <div className="report-donut" role="img"
-                            aria-label={`${row.label}: tổng thu ${money(row.income, 'USD')}, tổng chi ${money(row.expenses, 'USD')}, chênh lệch ${money(row.balance, 'USD')}`}
-                            title={`Tổng thu: ${money(row.income, 'USD')} · Tổng chi: ${money(row.expenses, 'USD')}`}
-                            style={{ background: total ? `conic-gradient(#37977c 0% ${share}%, #c65a2c ${share}% 100%)` : '#ede9e5' }}>
-                            <div className="report-donut-center">
-                                <strong className={row.balance < 0 ? 'report-loss' : total ? 'report-gain' : ''}>{money(row.balance, 'USD')}</strong>
-                                <small>Chênh lệch</small>
-                            </div>
-                        </div>
-                        <span>{row.label}</span>
-                    </div>
-                })}
-            </div>
-        </section>
-        <section className="panel">
-            <div className="panel-heading"><h2>So sánh thu – chi theo {period}</h2>{legend}</div>
-            <div className="report-bar-scroll">
-                <svg className="report-bar-chart" viewBox={`0 0 ${width} 290`} style={{ minWidth: Math.max(640, rows.length * 90 + 90) }} role="img"
+    return <section className="panel">
+        <div className="panel-heading"><h2>So sánh thu – chi theo {period}</h2>
+            <div className="report-chart-legend"><span><i className="report-income" />Tổng thu (Hóa đơn)</span>
+                <span><i className="report-expense" />Tổng chi (Phiếu nhập)</span></div>
+        </div>
+        <div className="report-bar-scroll">
+            <div className="report-bar-content" style={{ minWidth: Math.max(640, rows.length * 90 + 90) }}>
+                <svg className="report-bar-chart" viewBox={`0 0 ${width} ${quarterly ? 255 : 290}`} preserveAspectRatio="none"
+                    role="img"
                     aria-label={`So sánh tổng thu và tổng chi theo ${period}. Số liệu chi tiết trong bảng bên dưới.`}>
                     {Array.from({ length: 6 }, (_, index) => {
                         const y = plot.bottom - index / 5 * plot.height
@@ -141,21 +144,33 @@ function RevenueCharts({ table, cycle }) {
                     })}
                     {rows.map((row, index) => {
                         const center = plot.left + groupWidth * (index + 0.5)
-                        return <g key={row.key}>
+                        return <g key={row.key} className={quarterly ? 'report-quarter-bars' : undefined}
+                            onClick={quarterly ? () => onSelect(row.key) : undefined}>
+                            {quarterly && <rect className={selectedQuarter === row.key ? 'report-quarter-highlight' : undefined}
+                                x={plot.left + groupWidth * index} y="0" width={groupWidth} height={plot.bottom} rx="12" fill="transparent" />}
                             {[['income', 'Tổng thu', center - barWidth - 4], ['expenses', 'Tổng chi', center + 4]].map(([key, label, x]) => {
                                 const height = row[key] / ceiling * plot.height
-                                return <rect key={key} className={key === 'income' ? 'report-income' : 'report-expense'}
-                                    x={x} y={plot.bottom - height} width={barWidth} height={height} rx="6">
-                                    <title>{row.label} · {label}: {money(row[key], 'USD')}</title>
-                                </rect>
+                                return <g key={key}>
+                                    <rect className={key === 'income' ? 'report-income' : 'report-expense'} x={x} y={plot.bottom - height} width={barWidth} height={height} rx="6">
+                                        <title>{row.label} · {label}: {money(row[key], 'USD')}</title>
+                                    </rect>
+                                    {quarterly && row[key] > 0 && <text className={`report-${key}-label`} x={x + barWidth / 2}
+                                        y={Math.max(16, plot.bottom - height - 8)} textAnchor="middle">{money(row[key], 'USD')}</text>}
+                                </g>
                             })}
-                            <text x={center} y={plot.bottom + 30} textAnchor="middle">{row.label}</text>
+                            {!quarterly && <text x={center} y={plot.bottom + 30} textAnchor="middle">{row.label}</text>}
                         </g>
                     })}
                 </svg>
+                {quarterly && <div className="report-quarter-buttons" style={{ gridTemplateColumns: `repeat(${rows.length}, minmax(0, 1fr))`,
+                    paddingLeft: `${plot.left / width * 100}%`, paddingRight: `${20 / width * 100}%` }}>
+                    {rows.map(row => <button type="button" key={row.key} aria-pressed={selectedQuarter === row.key}
+                        aria-controls="report-quarter-detail" onClick={() => onSelect(row.key)}>{row.label}</button>)}
+                </div>}
             </div>
-        </section>
-    </>
+        </div>
+        {quarterly && <p className="report-quarter-hint">Chọn một quý để xem cơ cấu thu – chi. Nhấn lại quý đang chọn để đóng.</p>}
+    </section>
 }
 
 function ReportView({ section, url }) {
@@ -173,7 +188,12 @@ function ReportView({ section, url }) {
     const [lookup, setLookup] = useState({ suppliers: [], ingredients: [] })
     const [refresh, setRefresh] = useState(0)
     const [exporting, setExporting] = useState(false)
-    const change = (key, value) => setFilters(previous => ({ ...previous, [key]: value }))
+    const [selectedQuarter, setSelectedQuarter] = useState('')
+    const selectQuarter = key => setSelectedQuarter(previous => previous === key ? '' : key)
+    const change = (key, value) => {
+        setSelectedQuarter('')
+        setFilters(previous => ({ ...previous, [key]: value }))
+    }
     const yearValid = /^\d{4}$/.test(filters.year) && Number(filters.year) >= 1900
     let { from, to } = filters
     if (byYear) {
@@ -226,6 +246,14 @@ function ReportView({ section, url }) {
                 const year = String(Number(filters.fromYear) + index)
                 return [year, year]
             }), filters.metric, section === 'staff' ? 'Nhân viên' : 'Khách hàng') : { columns, rows: data?.rows || [] }
+    const revenueRows = data && section === 'revenue' ? table.columns.slice(1, -1).map(([key, label]) => ({
+        key, label, income: table.rows[0][key], expenses: table.rows[1][key], balance: table.rows[2][key],
+    })) : []
+    const selected = section === 'revenue' && filters.cycle === 'quarter' && revenueRows.find(row => row.key === selectedQuarter)
+    const cellClass = (row, key) => [
+        selected?.key === key && 'report-selected-column',
+        section === 'revenue' && row?.[key] < 0 && 'report-negative',
+    ].filter(Boolean).join(' ') || undefined
     const cards = data ? summaries(section, data, columns) : []
     const scope = stock ? 'Tồn kho hiện tại' : [
         `Từ ${dayLabel(from)} đến ${dayLabel(to)}`,
@@ -253,7 +281,7 @@ function ReportView({ section, url }) {
     }
 
     return (
-        <div className="reports-page">
+        <div className={`reports-page${section === 'revenue' ? ' report-revenue-page' : ''}`}>
             <div className="page-heading">
                 <h1>{title}</h1>
                 <div className="toolbar">
@@ -328,34 +356,41 @@ function ReportView({ section, url }) {
                 <>
                     {cards.length > 0 && (
                         <div className="stat-grid report-stats">
-                            {cards.map(([label, value]) => (
-                                <section className="stat-card" key={label}><p>{label}</p><strong>{value}</strong></section>
+                            {cards.map(([label, value], index) => (
+                                <section className={section === 'revenue' && index === 2 && sum(data.rows, 'balance') < 0 ? 'stat-card report-loss-card' : 'stat-card'} key={label}><p>{label}</p><strong>{value}</strong></section>
                             ))}
                         </div>
                     )}
-                    {section === 'revenue' && <RevenueCharts table={table} cycle={filters.cycle} />}
-                    <section className="panel">
-                        <div className="panel-heading"><h2>Số liệu chi tiết</h2></div>
-                        <div className="table-scroll">
-                            <table className={`data-table${matrix ? ' report-matrix' : ''}`}>
-                                <thead><tr>{table.columns.map(([key, label]) => <th key={key} scope="col">{label}</th>)}</tr></thead>
-                                <tbody>
-                                    {table.rows.map((row, index) => (
-                                        <tr key={index}>
-                                            {table.columns.map(column => (
-                                                matrix && column[0] === 'name' ? <th key="name" scope="row">{row.name}</th> : <td key={column[0]}>
-                                                    {column[0] === 'low' && row.low
-                                                        ? <span className="badge badge-amber">{formatCell(row, column)}</span>
-                                                        : formatCell(row, column)}
-                                                </td>
-                                            ))}
-                                        </tr>
-                                    ))}
-                                </tbody>
-                            </table>
-                        </div>
-                        {!data.rows.length && <p className="empty-state">Không có dữ liệu báo cáo trong kỳ đã chọn.</p>}
-                    </section>
+                    {section === 'revenue' && <RevenueBarChart rows={revenueRows} cycle={filters.cycle} selectedQuarter={selectedQuarter} onSelect={selectQuarter} />}
+                    <div className={section === 'revenue' ? `report-revenue-details${selected ? ' has-quarter' : ''}` : undefined}>
+                        <section className="panel">
+                            <div className="panel-heading"><h2>Số liệu chi tiết</h2></div>
+                            <div className="table-scroll">
+                                <table className={`data-table${matrix ? ' report-matrix' : ''}`}>
+                                    <thead><tr>{table.columns.map(([key, label]) => <th key={key} scope="col" className={cellClass(null, key)}>
+                                        {section === 'revenue' && filters.cycle === 'quarter' && key !== 'name' && key !== 'total'
+                                            ? <button type="button" className="report-quarter-heading" aria-pressed={selectedQuarter === key}
+                                                aria-controls="report-quarter-detail" onClick={() => selectQuarter(key)}>{label}</button> : label}
+                                    </th>)}</tr></thead>
+                                    <tbody>
+                                        {table.rows.map((row, index) => (
+                                            <tr key={index}>
+                                                {table.columns.map(column => (
+                                                    matrix && column[0] === 'name' ? <th key="name" scope="row">{row.name}</th> : <td key={column[0]} className={cellClass(row, column[0])}>
+                                                        {column[0] === 'low' && row.low
+                                                            ? <span className="badge badge-amber">{formatCell(row, column)}</span>
+                                                            : formatCell(row, column)}
+                                                    </td>
+                                                ))}
+                                            </tr>
+                                        ))}
+                                    </tbody>
+                                </table>
+                            </div>
+                            {!data.rows.length && <p className="empty-state">Không có dữ liệu báo cáo trong kỳ đã chọn.</p>}
+                        </section>
+                        {selected && <RevenueDonut row={selected} onClose={() => setSelectedQuarter('')} />}
+                    </div>
                     {note && <p className="muted report-note">{note}</p>}
                 </>
             )}

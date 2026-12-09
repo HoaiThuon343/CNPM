@@ -1,3 +1,25 @@
+@import url('https://fonts.googleapis.com/css2?family=Lato:wght@400;700;900&display=swap');
+
+.report-revenue-page {
+    --report-income: #35957b;
+    --report-expense: #c65a2e;
+    --report-loss: #c13532;
+    --report-selected: #fff0e1;
+    font-family: 'Lato', sans-serif;
+}
+.report-revenue-page :is(.panel, .stat-card) { border-radius: 14px; }
+.report-revenue-page :is(.button, input, select) { border-radius: 12px; }
+.reports-page.report-revenue-page .report-filters, .reports-page.report-revenue-page .report-stats { margin-bottom: 22px; }
+.report-revenue-page .report-stats { gap: 22px; }
+.report-revenue-page .stat-card:nth-child(1), .report-revenue-page .stat-card:nth-child(3) { background: #edf6f1; }
+.report-revenue-page .stat-card:nth-child(1) strong, .report-revenue-page .stat-card:nth-child(3) strong { color: var(--report-income); }
+.report-revenue-page .stat-card:nth-child(2) { background: #fff2e9; }
+.report-revenue-page .stat-card:nth-child(2) strong { color: var(--report-expense); }
+.report-revenue-page .stat-card.report-loss-card { background: #fff0f0; }
+.report-revenue-page .stat-card.report-loss-card strong { color: var(--report-loss); }
+.report-revenue-page .stat-card:nth-child(4) { background: #f0f2f6; }
+.report-revenue-page .stat-card:nth-child(4) strong { color: #6a7d99; }
+
 .reports-page .report-filters {
     align-items: end;
     margin-bottom: 20px;
@@ -31,21 +53,44 @@
 .report-chart-legend { display: flex; flex-wrap: wrap; gap: 10px 20px; font-size: 13px; color: var(--admin-muted); }
 .report-chart-legend span { display: inline-flex; align-items: center; gap: 7px; }
 .report-chart-legend i { width: 11px; height: 11px; border-radius: 3px; }
-.report-income { background: #37977c; fill: #37977c; }
-.report-expense { background: #c65a2c; fill: #c65a2c; }
-.report-donuts { display: grid; gap: 20px; overflow-x: auto; padding: 26px 24px 22px; }
-.report-donut-period { display: flex; flex-direction: column; align-items: center; gap: 18px; }
-.report-donut { width: min(100%, 220px); aspect-ratio: 1; padding: 28px; border-radius: 50%; }
+.report-income { background: var(--report-income); fill: var(--report-income); }
+.report-expense { background: var(--report-expense); fill: var(--report-expense); }
+.report-revenue-details { display: grid; grid-template-columns: minmax(0, 1fr); gap: 22px; margin-top: 22px; align-items: start; }
+.report-revenue-details.has-quarter { grid-template-columns: minmax(0, 65fr) minmax(0, 35fr); }
+.report-revenue-details > .panel { min-width: 0; }
+.report-revenue-details .report-matrix :is(th, td) { min-width: 80px; padding: 12px 10px; font-size: 14px; }
+.report-revenue-details .report-matrix th:first-child { min-width: 110px; }
+.report-quarter-body { display: grid; justify-items: center; gap: 22px; padding: 22px 18px; }
+.report-quarter-values { width: 100%; margin: 0; font-size: 14px; }
+.report-quarter-values > div { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 10px 0; }
+.report-quarter-values dt { display: flex; gap: 8px; align-items: center; }
+.report-quarter-values i { width: 9px; height: 9px; border-radius: 50%; }
+.report-quarter-values small { display: block; margin-top: 3px; color: var(--admin-muted); font-size: 12px; }
+.report-quarter-values dd { margin: 0; font-weight: 700; }
+.report-quarter-values > div:first-child dd { color: var(--report-income); }
+.report-quarter-values > div:last-child dd { color: var(--report-expense); }
+.report-quarter-heading { border: 0; padding: 0; background: transparent; color: inherit; font: inherit; cursor: pointer; }
+.report-quarter-heading[aria-pressed='true'] { text-decoration: underline; text-underline-offset: 4px; }
+.report-quarter-buttons { display: grid; gap: 8px; padding-top: 4px; }
+.report-quarter-buttons button { padding: 9px 8px; border: 1px solid transparent; border-radius: 12px; background: #f8f6f3; color: var(--admin-muted); font-size: 14px; }
+.report-quarter-buttons button[aria-pressed='true'] { background: var(--report-selected); border-color: #e3c3ac; color: var(--admin-text); font-weight: 700; }
+.report-quarter-heading:focus-visible, .report-quarter-buttons button:focus-visible { outline: 2px solid #756b65; outline-offset: 3px; }
+.report-quarter-bars { cursor: pointer; }
+.report-quarter-hint { margin: 0; padding: 0 18px 16px; text-align: center; font-size: 13px; color: var(--admin-muted); }
+.report-donut { width: clamp(180px, 15vw, 220px); max-width: 100%; aspect-ratio: 1; padding: 28px; border-radius: 50%; }
 .report-donut-center { width: 100%; height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; border-radius: 50%; background: var(--admin-surface); color: #7d7874; }
 .report-donut-center strong { font-size: clamp(18px, 1.9vw, 27px); font-variant-numeric: tabular-nums; max-width: 100%; overflow-wrap: anywhere; text-align: center; }
 .report-donut-center small { font-size: 12px; }
-.report-donut-center .report-loss { color: #cf3932; }
-.report-donut-center .report-gain { color: #278467; }
+.report-donut-center .report-loss { color: var(--report-loss); }
+.report-donut-center .report-gain { color: var(--report-income); }
 .report-bar-scroll { overflow-x: auto; padding: 14px 18px 20px; }
-.report-bar-chart { display: block; width: 100%; min-width: 640px; }
+.report-bar-chart { display: block; width: 100%; min-width: 640px; height: 300px; }
 .report-bar-chart text { fill: var(--admin-muted); font-size: 15px; }
 .report-grid-line { stroke: var(--admin-border); stroke-width: 1; }
-.report-bar-chart rect:hover { opacity: .8; }
+.report-bar-chart :is(.report-income, .report-expense):hover { opacity: .8; }
+.report-bar-chart .report-quarter-highlight { fill: var(--report-selected); }
+.report-bar-chart .report-income-label { fill: var(--report-income); font-weight: 700; }
+.report-bar-chart .report-expenses-label { fill: var(--report-expense); font-weight: 700; }
 .reports-page .panel-heading:has(.report-chart-legend) { flex-wrap: wrap; gap: 12px; }
 
 .report-note {
@@ -65,6 +110,22 @@
 .report-matrix th:last-child, .report-matrix td:last-child { background: var(--admin-soft); font-weight: 700; }
 .report-matrix tbody tr:last-child { background: #fff6ef; font-weight: 700; }
 
+.report-revenue-page .report-matrix .report-selected-column { background: var(--report-selected); }
+.report-revenue-page .report-matrix tbody tr:nth-child(1) td { color: var(--report-income); }
+.report-revenue-page .report-matrix tbody tr:nth-child(2) td { color: var(--report-expense); }
+.report-revenue-page .report-matrix .report-negative { color: var(--report-loss); }
+
+@media (min-width: 1101px) {
+    .report-revenue-details.has-quarter { align-items: stretch; }
+    .report-revenue-details.has-quarter > section.panel { display: flex; flex-direction: column; }
+    .report-revenue-details.has-quarter > section.panel .panel-heading { flex-shrink: 0; }
+    .report-revenue-details.has-quarter > section.panel .table-scroll { flex: 1; min-height: 0; }
+    .report-revenue-details.has-quarter .report-matrix { height: 100%; }
+    .report-revenue-details.has-quarter .report-matrix thead { height: 48px; }
+}
+@media (max-width: 1100px) {
+    .report-revenue-details.has-quarter { grid-template-columns: minmax(0, 1fr); }
+}
 @media (max-width: 760px) {
     .reports-page .page-heading {
         flex-direction: column;

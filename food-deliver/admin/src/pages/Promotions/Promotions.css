@@ -1,0 +1,185 @@
+@import url('https://fonts.googleapis.com/css2?family=Lato:wght@400;700;900&display=swap');
+
+.promotions-page {
+    --admin-bg: #fcf6f0;
+    --admin-surface: #fff;
+    --admin-accent: #c65a2e;
+    --admin-primary: #c65a2e;
+    --admin-text: #25272b;
+    --admin-muted: #81756d;
+    --admin-border: #eadcd1;
+    --admin-soft: #fff1e5;
+    width: 100%;
+    min-width: 0;
+    font-family: 'Lato', sans-serif;
+}
+.admin-shell:has(.promotions-page) .admin-content { background: #fcf6f0; min-height: calc(100vh - 88px); }
+.promotions-page .page-heading h1 { font-size: 28px; }
+.promotions-page .promotions-list-panel { padding: 16px; overflow: visible; }
+.promotions-page .promotion-search { margin-bottom: 16px; }
+.promotions-page .promotion-search input {
+    width: 100%;
+    min-width: 0;
+    padding: 11px 12px;
+    border: 1px solid var(--admin-border);
+    border-radius: 9px;
+    background: var(--admin-surface);
+    color: var(--admin-text);
+    font-size: 14px;
+}
+.promotions-page .promotion-table-wrap { width: 100%; min-width: 0; }
+.promotions-page .data-table {
+    width: 100%;
+    min-width: 0;
+    table-layout: fixed;
+    white-space: normal;
+}
+.promotions-page .data-table :is(th, td) {
+    min-width: 0;
+    padding: 12px 8px;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    vertical-align: middle;
+    font-size: 14px;
+    line-height: 1.45;
+}
+.promotions-page .data-table th { font-size: 13px; font-weight: 700; }
+.promotions-page .promotions-table th:first-child { border-radius: 8px 0 0 8px; }
+.promotions-page .promotions-table th:last-child { border-radius: 0 8px 8px 0; }
+.promotions-page .promotions-table :is(th, td):nth-child(2),
+.promotions-page .promotions-table :is(th, td):nth-child(n + 4) { text-align: center; }
+.promotions-page .promotion-program { display: grid; gap: 4px; min-width: 0; }
+.promotions-page .promotion-code {
+    justify-self: start;
+    max-width: 100%;
+    padding: 3px 7px;
+    border-radius: 5px;
+    background: var(--admin-soft);
+    color: var(--admin-heading);
+    font-size: 12px;
+}
+.promotions-page .promotion-name { font-weight: 700; }
+.promotions-page .promotion-program small { font-size: 12px; }
+.promotions-page .promotion-discount strong { color: var(--admin-accent); font-weight: 700; }
+.promotions-page .promotion-dates time { display: block; font-size: 12px; line-height: 1.65; }
+.promotions-page .promotion-dates time + time { margin-top: 3px; color: var(--admin-muted); }
+.promotions-page .promotion-usage { font-weight: 700; }
+.promotions-page .promotion-status {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    max-width: 100%;
+    padding: 5px 8px;
+    border-radius: 20px;
+    font-size: 12px;
+    font-weight: 700;
+}
+.promotions-page .promotion-status::before { content: ''; flex-shrink: 0; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+.promotions-page .promotion-status--active { color: #2c7c5d; background: #e7f3ed; }
+.promotions-page .promotion-status--inactive { color: #a36b25; background: #fff1df; }
+.promotions-page .promotion-status--expired { color: #80776e; background: #f0eeec; }
+.promotions-page .promotion-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 5px; min-width: 0; }
+.promotions-page .promotion-action {
+    display: inline-grid;
+    place-items: center;
+    flex: 0 0 28px;
+    width: 28px;
+    height: 28px;
+    padding: 4px;
+    border: 1px solid var(--admin-border);
+    border-radius: 7px;
+    background: var(--admin-surface);
+    color: #62554e;
+}
+.promotions-page .promotion-action svg { width: 18px; height: 18px; }
+.promotions-page .promotion-action--history { color: var(--admin-accent); }
+.promotions-page .promotion-action:hover:not(:disabled) { background: var(--admin-soft); border-color: #dfaa8d; }
+.promotions-page :is(.promotion-action, .promotion-search input):focus-visible { outline: 2px solid #e58c54; outline-offset: 2px; }
+
+.promotion-layout { display: grid; grid-template-columns: minmax(0, 1fr); width: 100%; gap: 12px; }
+.promotion-layout--expanded {
+    grid-template-columns: minmax(0, 40fr) minmax(0, 24fr) minmax(0, 18fr) minmax(0, 18fr);
+    grid-template-areas: 'main heading heading heading' 'main products invoices vouchers';
+    grid-template-rows: min-content minmax(0, 1fr);
+    align-items: stretch;
+}
+.promotion-layout > * { min-width: 0; }
+.promotion-layout--expanded .promotions-list-panel { grid-area: main; padding: 10px; }
+.promotions-page .promotions-table tbody tr { cursor: pointer; }
+.promotions-page .promotions-table tbody tr:hover { background: #fcf6f0; }
+.promotions-page .promotions-table tbody tr:focus-visible { outline: 2px solid var(--admin-accent); outline-offset: -2px; }
+.promotions-page .promotions-table tbody tr.promotion-selected-row { background: #fff1e5; }
+.promotions-page .promotions-table tr.promotion-selected-row td:first-child { box-shadow: inset 3px 0 var(--admin-accent); }
+.promotions-page .promotion-layout--expanded .promotions-table :is(th, td) { padding: 9px 8px; font-size: 13px; }
+.promotions-page .promotion-layout--expanded .promotions-table :is(th, td):last-child { padding-inline: 4px; }
+.promotions-page .promotion-layout--expanded .promotions-table th { font-size: 12px; }
+.promotions-page .promotion-layout--expanded .promotions-table :is(th, td):nth-child(3) { text-align: left; }
+.promotions-page .promotion-layout--expanded .promotions-table .promotion-discount strong { font-size: 15px; }
+.promotions-page .promotion-layout--expanded .promotions-table .promotion-program small { font-size: 11px; }
+.promotions-page .promotion-compact-usage { display: block; margin-top: 6px; font-size: 11px; color: var(--admin-muted); font-weight: 400; }
+.promotions-page .promotion-dates .promotion-status { margin-top: 7px; }
+.promotions-page .promotion-menu-trigger { width: 30px; height: 30px; flex-basis: 30px; }
+.promotions-page .promotion-details-heading { grid-area: heading; display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.promotions-page .promotion-details-heading h2 { min-width: 0; margin: 0; font-size: 17px; overflow-wrap: anywhere; }
+.promotions-page .promotion-details-heading .button { padding: 7px 10px; font-size: 13px; flex-shrink: 0; }
+.promotions-page .promotion-details-heading .promotion-details-close { width: 32px; height: 32px; padding: 0; font-size: 20px; }
+.promotions-page .promotion-subform { display: flex; flex-direction: column; border-radius: 12px; box-shadow: none; overflow: visible; }
+.promotions-page .promotion-subform--products { grid-area: products; --sub-bg: #fff0df; --sub-icon: #b96a24; }
+.promotions-page .promotion-subform--invoices { grid-area: invoices; --sub-bg: #eaf0f9; --sub-icon: #456ba3; }
+.promotions-page .promotion-subform--vouchers { grid-area: vouchers; --sub-bg: #e9f3ec; --sub-icon: #388060; }
+.promotions-page .promotion-subform-heading { display: flex; align-items: center; gap: 8px; min-height: 60px; padding: 10px; border-radius: 12px 12px 0 0; background: var(--sub-bg); border-bottom: 1px solid var(--admin-border); }
+.promotions-page .promotion-subform-heading h3 { min-width: 0; margin: 0; font-size: 14px; line-height: 1.4; }
+.promotions-page .promotion-subform-heading svg { width: 20px; height: 20px; flex-shrink: 0; color: var(--sub-icon); }
+.promotions-page .promotion-subform-content { flex: 1; min-width: 0; min-height: 160px; max-height: min(65vh, 560px); overflow: auto; }
+.promotions-page .promotion-subtable :is(th, td) { padding: 8px; font-size: 13px; }
+.promotions-page .promotion-subtable th { height: 44px; font-size: 12px; background: #fff; }
+.promotions-page .promotion-subtable td { height: 48px; }
+.promotions-page .promotion-subtable :is(th, td):last-child { text-align: right; }
+.promotions-page .promotion-subtable .promotion-discount strong { font-size: 15px; }
+.promotions-page .promotion-product-name { font-weight: 700; }
+.promotions-page .promotion-product-code { display: block; margin-top: 4px; font-size: 11px; }
+.promotions-page .promotion-substate { padding: 16px 10px; margin: 0; color: var(--admin-muted); font-size: 13px; line-height: 1.5; }
+.promotions-page .promotion-substate.form-error { color: #b84b4b; }
+.promotions-page .promotion-layout .panel { border-radius: 12px; }
+.promotions-page .promotion-layout + .panel { margin-top: 18px; }
+
+.promotion-overflow-menu { position: fixed; z-index: 1100; width: 208px; max-width: calc(100vw - 16px); padding: 6px; border: 1px solid #eadcd1; border-radius: 10px; background: #fff; box-shadow: 0 8px 24px #5c36251f; font-family: 'Lato', sans-serif; }
+.promotion-overflow-menu .promotion-action { display: flex; align-items: center; gap: 9px; width: 100%; padding: 9px 8px; border: 0; border-radius: 6px; background: #fff; color: #25272b; text-align: left; font-size: 13px; }
+.promotion-overflow-menu .promotion-action svg { width: 18px; height: 18px; flex-shrink: 0; }
+.promotion-overflow-menu .promotion-action--history svg { color: #c65a2e; }
+.promotion-overflow-menu .promotion-action:is(:hover, :focus-visible):not(:disabled) { outline: none; background: #fff1e5; }
+
+@media (min-width: 761px) {
+    .admin-shell:has(.promotion-layout--expanded) .admin-main { margin-left: 72px; }
+    .admin-shell:has(.promotion-layout--expanded) .admin-content { max-width: none; padding: 24px; }
+    .admin-shell:has(.promotion-layout--expanded) .sidebar { width: 72px; }
+    .admin-shell:has(.promotion-layout--expanded) .sidebar-brand { font-size: 0; padding: 16px 0; justify-content: center; gap: 0; }
+    .admin-shell:has(.promotion-layout--expanded) .sidebar :is(.sidebar-brand small, .nav-label, .sidebar-footer, .nav-chevron) { display: none; }
+    .admin-shell:has(.promotion-layout--expanded) .sidebar nav { padding: 12px 8px; overflow: visible; }
+    .admin-shell:has(.promotion-layout--expanded) .sidebar :is(nav > a, .nav-group > summary) { font-size: 0; justify-content: center; padding: 10px; gap: 0; }
+    .admin-shell:has(.promotion-layout--expanded) .sidebar-icon { width: 22px; height: 22px; }
+    .admin-shell:has(.promotion-layout--expanded) .sidebar nav > a > span { width: 22px; font-size: 22px; }
+    .admin-shell:has(.promotion-layout--expanded) .sidebar .nav-group { position: relative; }
+    .admin-shell:has(.promotion-layout--expanded) .sidebar .nav-submenu { position: absolute; left: calc(100% + 8px); top: 0; width: 220px; max-height: min(70vh, 520px); padding: 6px; overflow: auto; border: 1px solid #eadcd1; border-radius: 10px; background: #fff; box-shadow: 0 8px 24px #5c36251f; }
+    .admin-shell:has(.promotion-layout--expanded) .sidebar .nav-submenu a { padding: 9px 12px; font-size: 14px; }
+    .admin-shell:has(.promotion-layout--expanded) .sidebar .nav-group:has(summary[title='Hóa đơn'], summary[title='Báo cáo']) .nav-submenu { top: auto; bottom: 0; }
+    .admin-shell:has(.promotion-layout--expanded) .sidebar .nav-group:not(:hover):not(:focus-within) .nav-submenu { display: none; }
+}
+@media (min-width: 761px) and (max-width: 1279px) {
+    .promotion-layout--expanded { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-areas: 'main main' 'heading heading' 'products invoices' 'vouchers vouchers'; }
+}
+
+@media (max-width: 760px) {
+    .promotion-layout--expanded { grid-template-columns: minmax(0, 1fr); grid-template-areas: 'main' 'heading' 'products' 'invoices' 'vouchers'; }
+    .promotions-page .page-heading { align-items: flex-start; flex-wrap: wrap; }
+    .promotions-page .promotions-list-panel { padding: 12px; }
+    .promotions-page .promotions-table :is(colgroup, thead) { display: none; }
+    .promotions-page .promotions-table tbody { display: grid; gap: 12px; }
+    .promotions-page .promotions-table tbody tr { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); border: 1px solid var(--admin-border); border-radius: 10px; padding: 8px; }
+    .promotions-page .promotions-table td:nth-child(n) { display: block; padding: 8px; border: 0; text-align: left; }
+    .promotions-page .promotions-table td:first-child,
+    .promotions-page .promotions-table td:last-child { grid-column: 1 / -1; }
+    .promotions-page .promotions-table td::before { content: attr(data-label); display: block; margin-bottom: 5px; font-size: 12px; font-weight: 700; color: var(--admin-muted); }
+    .promotions-page .promotion-actions { justify-content: flex-start; }
+}

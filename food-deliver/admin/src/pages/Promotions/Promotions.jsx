@@ -1,7 +1,10 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import axios from 'axios'
+import { createPortal } from 'react-dom'
+import PromotionDetails from './PromotionDetails'
 import { toast } from 'react-toastify'
 import { formatMoney } from '../../../../shared/money.js'
+import './Promotions.css'
 
 const dateDisplay = new Intl.DateTimeFormat('vi-VN', {
     dateStyle: 'short', timeStyle: 'short', timeZone: 'Asia/Ho_Chi_Minh',
@@ -10,6 +13,77 @@ const toVietnamInput = (value) => value ? new Date(Date.parse(value) + 7 * 36000
 const promotionValue = item => item.type === 'price' ? `Đồng giá ${formatMoney(item.value)}` : item.type === 'percent' ? `${item.value}%` : formatMoney(item.value)
 const usageText = item => `${item.usedCount || 0}/${item.usageLimit == null ? 'Không giới hạn' : item.usageLimit}`
 const errorMessage = (error) => error.response?.data?.message || 'Không kết nối được máy chủ. Vui lòng thử lại.'
+
+function PromotionIcon({ name }) {
+    const paths = {
+        edit: 'm16 4 4 4M4 16 16 4a2.83 2.83 0 0 1 4 4L8 20l-5 1 1-5Z',
+        power: 'M12 2v10M5 5a9 9 0 1 0 14 0',
+        history: 'M3 11a9 9 0 1 1 2.6 7M3 4v7h7M12 7v5l3 2',
+        more: 'M12 4v.01M12 12v.01M12 20v.01',
+    }
+    return <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={name === 'more' ? 3 : 1.7}
+        strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={paths[name]} /></svg>
+}
+
+function PromotionActions({ item, compact, busy, onEdit, onToggle, onHistory }) {
+    const [position, setPosition] = useState(null)
+    const trigger = useRef(null)
+    const menu = useRef(null)
+    useEffect(() => {
+        if (!position) return
+        menu.current?.querySelector('button:not(:disabled)')?.focus()
+        const outside = event => {
+            if (!menu.current?.contains(event.target) && !trigger.current?.contains(event.target)) setPosition(null)
+        }
+        const close = () => setPosition(null)
+        const keyboard = event => {
+            if (event.key === 'Escape') { close(); trigger.current?.focus() }
+        }
+        document.addEventListener('pointerdown', outside)
+        document.addEventListener('keydown', keyboard)
+        window.addEventListener('resize', close)
+        window.addEventListener('scroll', close, true)
+        return () => {
+            document.removeEventListener('pointerdown', outside)
+            document.removeEventListener('keydown', keyboard)
+            window.removeEventListener('resize', close)
+            window.removeEventListener('scroll', close, true)
+        }
+    }, [position])
+    const actions = [
+        { icon: 'edit', label: 'Sửa chương trình', run: onEdit, disabled: busy },
+        { icon: 'power', label: item.active ? 'Tắt chương trình' : 'Bật chương trình', run: onToggle, disabled: busy },
+        { icon: 'history', label: 'Xem lịch sử', run: onHistory },
+    ]
+    const actionButtons = inMenu => actions.map(action => <button key={action.icon} type="button"
+        className={`promotion-action${action.icon === 'history' ? ' promotion-action--history' : ''}`}
+        role={inMenu ? 'menuitem' : undefined} title={action.label} aria-label={`${action.label} ${item.code}`} disabled={action.disabled}
+        onClick={event => { event.stopPropagation(); setPosition(null); action.run() }}>
+        <PromotionIcon name={action.icon} />{inMenu && <span>{action.label}</span>}
+    </button>)
+    return <div className="promotion-actions" onClick={event => event.stopPropagation()}>
+        {compact ? <>
+            <button ref={trigger} type="button" className="promotion-action promotion-menu-trigger" title="Thao tác chương trình"
+                aria-label={`Thao tác ${item.code}`} aria-haspopup="menu" aria-expanded={Boolean(position)}
+                onClick={() => {
+                    if (position) { setPosition(null); return }
+                    const rect = trigger.current.getBoundingClientRect()
+                    setPosition({ left: Math.max(8, Math.min(rect.right - 208, window.innerWidth - 216)),
+                        top: rect.bottom + 144 > window.innerHeight ? Math.max(8, rect.top - 138) : rect.bottom + 6 })
+                }}><PromotionIcon name="more" /></button>
+            {position && createPortal(<div ref={menu} className="promotion-overflow-menu" role="menu" aria-label={`Thao tác ${item.code}`}
+                style={position} onClick={event => event.stopPropagation()} onKeyDown={event => {
+                    if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) return
+                    event.preventDefault()
+                    const buttons = [...menu.current.querySelectorAll('button:not(:disabled)')]
+                    const index = buttons.indexOf(document.activeElement)
+                    const next = event.key === 'Home' ? 0 : event.key === 'End' ? buttons.length - 1 :
+                        (index + (event.key === 'ArrowDown' ? 1 : -1) + buttons.length) % buttons.length
+                    buttons[next]?.focus()
+                }}>{actionButtons(true)}</div>, document.body)}
+        </> : actionButtons(false)}
+    </div>
+}
 
 function PromotionForm({ item, url, busy, onClose, onSave }) {
     const automatic = item.mode === 'automatic'
@@ -122,6 +196,7 @@ export default function Promotions({ url }) {
     const [promotions, setPromotions] = useState([])
     const [form, setForm] = useState(null)
     const [historyId, setHistoryId] = useState('')
+    const [selectedPromotionId, setSelectedPromotionId] = useState('')
     const [history, setHistory] = useState(null)
     const [search, setSearch] = useState('')
     const [error, setError] = useState('')
@@ -135,6 +210,7 @@ export default function Promotions({ url }) {
         try {
             const { data } = await axios.get(endpoint, { signal, headers: { Authorization: `Bearer ${token}` } })
             setPromotions(data.data)
+            setSelectedPromotionId(previous => data.data.some(item => item._id === previous) ? previous : '')
         } catch (error) {
             if (!axios.isCancel(error)) setError(errorMessage(error))
         } finally {
@@ -177,7 +253,9 @@ export default function Promotions({ url }) {
             setBusy(false)
         }
     }
-    const selected = promotions.find((item) => item._id === historyId)
+    const historyPromotion = promotions.find(item => item._id === historyId)
+    const selectedPromotion = promotions.find(item => item._id === selectedPromotionId)
+    const compact = Boolean(selectedPromotion)
     const keyword = search.trim().toLocaleLowerCase('vi')
     const visible = promotions.filter((item) => [item.code, item.name].some((value) => value.toLocaleLowerCase('vi').includes(keyword)))
     const changeHistory = (id) => {
@@ -210,41 +288,62 @@ export default function Promotions({ url }) {
             {form && form.mode !== 'choose' && <PromotionForm key={form._id || form.mode} item={form} url={url} busy={busy}
                 onClose={() => setForm(null)}
                 onSave={(values) => save(form._id ? 'put' : 'post', form._id ? `/${form._id}` : '', values, true)} />}
-            <section className="panel">
-                <div className="panel-heading toolbar">
-                    <input type="search" aria-label="Tìm chương trình" placeholder="Tìm mã hoặc tên" value={search}
-                        onChange={(event) => setSearch(event.target.value)} />
-                </div>
-                {loading ? <p className="empty-state">Đang tải…</p> : visible.length === 0 ?
-                    <p className="empty-state">Chưa có chương trình phù hợp.</p> : (
-                        <div className="table-scroll">
-                            <table className="data-table">
-                                <thead><tr><th>Chương trình</th><th>Giá trị giảm</th><th>Thời gian áp dụng</th><th>Lượt dùng</th><th>Trạng thái</th><th>Thao tác</th></tr></thead>
-                                <tbody>{visible.map((item) => (
-                                    <tr key={item._id}>
-                                        <td><strong>{item.code}</strong><br />{item.name}<br /><small>{item.mode === 'automatic' ? 'Giảm giá sản phẩm tự động' : 'Mã khuyến mãi'}</small></td>
-                                        <td>{promotionValue(item)}</td>
-                                        <td>{dateDisplay.format(new Date(item.startsAt))}<br />{dateDisplay.format(new Date(item.endsAt))}</td>
-                                        <td>{usageText(item)}</td>
-                                        <td>{Date.parse(item.endsAt) <= Date.now() ? 'Hết hạn' : item.active ? 'Đã bật' : 'Đã tắt'}</td>
-                                        <td>
-                                            <div className="toolbar">
-                                                <button className="button button-light" disabled={busy} onClick={() => { setError(''); setForm(item) }}>Sửa</button>
-                                                <button className="button button-light" disabled={busy}
-                                                    onClick={() => save('patch', `/${item._id}/status`, { active: !item.active })}>{item.active ? 'Tắt' : 'Bật'}</button>
-                                                <button className="button button-link" onClick={() => changeHistory(item._id)}>Lịch sử</button>
-                                            </div>
-                                        </td>
-                                    </tr>
-                                ))}</tbody>
-                            </table>
-                        </div>
-                    )}
-            </section>
-            {selected && (
+            <div className={`promotion-layout${compact ? ' promotion-layout--expanded' : ''}`}>
+                <section className="panel promotions-list-panel">
+                    <div className="promotion-search">
+                        <input type="search" aria-label="Tìm chương trình" placeholder="Tìm mã hoặc tên chương trình…" value={search}
+                            onChange={event => setSearch(event.target.value)} />
+                    </div>
+                    {loading ? <p className="empty-state">Đang tải…</p> : visible.length === 0 ?
+                        <p className="empty-state">Chưa có chương trình phù hợp.</p> : (
+                            <div className="table-scroll promotion-table-wrap">
+                                <table className="data-table promotions-table">
+                                    <colgroup>{(compact ? [43, 18, 30, 9] : [32, 11, 20, 10, 12, 15]).map((width, index) => <col key={index} style={{ width: `${width}%` }} />)}</colgroup>
+                                    <thead><tr>{(compact ? ['Chương trình', 'Ưu đãi', 'Hiệu lực', 'Thao tác'] :
+                                        ['Chương trình', 'Giá trị giảm', 'Thời gian áp dụng', 'Lượt dùng', 'Trạng thái', 'Thao tác']).map(label => <th key={label} scope="col">{label}</th>)}</tr></thead>
+                                    <tbody>{visible.map(item => {
+                                        const expired = Date.parse(item.endsAt) <= Date.now()
+                                        const status = expired ? 'Hết hạn' : item.active ? 'Đã bật' : 'Đã tắt'
+                                        const badge = <span className={`promotion-status promotion-status--${expired ? 'expired' : item.active ? 'active' : 'inactive'}`}>{status}</span>
+                                        return <tr key={item._id} tabIndex={0} aria-selected={item._id === selectedPromotionId}
+                                            className={item._id === selectedPromotionId ? 'promotion-selected-row' : undefined}
+                                            onClick={() => setSelectedPromotionId(item._id)} onKeyDown={event => {
+                                                if (event.target === event.currentTarget && ['Enter', ' '].includes(event.key)) {
+                                                    event.preventDefault(); setSelectedPromotionId(item._id)
+                                                }
+                                            }}>
+                                            <td data-label="Chương trình"><div className="promotion-program">
+                                                <strong className="promotion-code">{item.code}</strong>
+                                                <span className="promotion-name">{item.name}</span>
+                                                <small>{item.mode === 'automatic' ? 'Giảm giá sản phẩm tự động' :
+                                                    item.type === 'fixed' ? 'Khuyến mãi theo hóa đơn' : 'Mã khuyến mãi'}</small>
+                                            </div></td>
+                                            <td data-label={compact ? 'Ưu đãi' : 'Giá trị giảm'} className="promotion-discount"><strong>{promotionValue(item)}</strong>
+                                                {compact && <small className="promotion-compact-usage">{usageText(item)} lượt</small>}</td>
+                                            <td data-label={compact ? 'Hiệu lực' : 'Thời gian áp dụng'} className="promotion-dates">
+                                                <time dateTime={item.startsAt}>{dateDisplay.format(new Date(item.startsAt))}</time>
+                                                <time dateTime={item.endsAt}>{dateDisplay.format(new Date(item.endsAt))}</time>
+                                                {compact && badge}
+                                            </td>
+                                            {!compact && <><td data-label="Lượt dùng"><strong className="promotion-usage">{usageText(item)}</strong></td>
+                                                <td data-label="Trạng thái">{badge}</td></>}
+                                            <td data-label="Thao tác"><PromotionActions item={item} compact={compact} busy={busy}
+                                                onEdit={() => { setError(''); setForm(item) }}
+                                                onToggle={() => save('patch', `/${item._id}/status`, { active: !item.active })}
+                                                onHistory={() => changeHistory(item._id)} /></td>
+                                        </tr>
+                                    })}</tbody>
+                                </table>
+                            </div>
+                        )}
+                </section>
+                {selectedPromotion && <PromotionDetails key={selectedPromotion._id} promotion={selectedPromotion} discount={promotionValue(selectedPromotion)}
+                    url={url} token={token} onClose={() => setSelectedPromotionId('')} />}
+            </div>
+            {historyPromotion && (
                 <section className="panel">
                     <div className="panel-heading">
-                        <div><h2>Lịch sử {selected.code}</h2><p>{usageText({ ...selected, usedCount: history?.usedCount ?? selected.usedCount })} lượt đã dùng</p></div>
+                        <div><h2>Lịch sử {historyPromotion.code}</h2><p>{usageText({ ...historyPromotion, usedCount: history?.usedCount ?? historyPromotion.usedCount })} lượt đã dùng</p></div>
                         <button className="button button-light" onClick={() => changeHistory('')}>Đóng</button>
                     </div>
                     {!history ? <p className="empty-state">Đang tải lịch sử…</p> : history.error ?
