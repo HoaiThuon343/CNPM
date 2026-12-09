@@ -117,31 +117,31 @@
 .sidebar .nav-submenu a { padding-left: 45px; font-size: 14px; }
 
 @media (min-width: 761px) and (max-width: 1650px) {
-    .admin-shell:has(.invoice-sub, .inventory-detail, .orders-sub) .admin-main {
+    .admin-shell:has(.invoice-sub, .inventory-detail, .orders-sub, .product-report-page) .admin-main {
         margin-left: 76px;
     }
-    .admin-shell:has(.invoice-sub, .inventory-detail, .orders-sub) .sidebar {
+    .admin-shell:has(.invoice-sub, .inventory-detail, .orders-sub, .product-report-page) .sidebar {
         width: 76px;
     }
-    .admin-shell:has(.invoice-sub, .inventory-detail, .orders-sub) .sidebar:is(:hover, :focus-within) {
+    .admin-shell:has(.invoice-sub, .inventory-detail, .orders-sub, .product-report-page) .sidebar:is(:hover, :focus-within) {
         width: 245px;
         box-shadow: 8px 0 24px #79361112;
     }
-    .admin-shell:has(.invoice-sub, .inventory-detail, .orders-sub) .sidebar:not(:hover):not(:focus-within) .sidebar-brand {
+    .admin-shell:has(.invoice-sub, .inventory-detail, .orders-sub, .product-report-page) .sidebar:not(:hover):not(:focus-within) .sidebar-brand {
         font-size: 0;
         justify-content: center;
         padding: 18px 0;
         gap: 0;
     }
-    .admin-shell:has(.invoice-sub, .inventory-detail, .orders-sub)
+    .admin-shell:has(.invoice-sub, .inventory-detail, .orders-sub, .product-report-page)
         .sidebar:not(:hover):not(:focus-within)
         :is(.sidebar-brand small, .nav-label, .sidebar-footer, .nav-submenu, .nav-chevron) {
         display: none;
     }
-    .admin-shell:has(.invoice-sub, .inventory-detail, .orders-sub) .sidebar:not(:hover):not(:focus-within) nav {
+    .admin-shell:has(.invoice-sub, .inventory-detail, .orders-sub, .product-report-page) .sidebar:not(:hover):not(:focus-within) nav {
         padding: 16px 8px;
     }
-    .admin-shell:has(.invoice-sub, .inventory-detail, .orders-sub) .sidebar:not(:hover):not(:focus-within) :is(nav a, .nav-group summary) {
+    .admin-shell:has(.invoice-sub, .inventory-detail, .orders-sub, .product-report-page) .sidebar:not(:hover):not(:focus-within) :is(nav a, .nav-group summary) {
         font-size: 0;
         justify-content: center;
         padding: 12px;

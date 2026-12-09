@@ -4,6 +4,8 @@ import axios from 'axios'
 import { toast } from 'react-toastify'
 import { formatMoney } from '../../../../shared/money.js'
 import { reportSections } from './reportSections'
+import ProductReport from './ProductReport'
+import { productReport } from './productReportData'
 import './Reports.css'
 
 const cycles = { day: 'Ngày', month: 'Tháng', quarter: 'Quý', year: 'Năm' }
@@ -178,10 +180,11 @@ function ReportView({ section, url }) {
     const stock = section === 'stock'
     const yearly = section === 'staff' || section === 'customers'
     const matrix = section === 'revenue' || section === 'products' || yearly
+    const currentYear = Number(today().slice(0, 4))
     const [filters, setFilters] = useState(() => ({
         from: today().slice(0, section === 'revenue' ? 4 : 7) + (section === 'revenue' ? '-01-01' : '-01'),
         to: section === 'revenue' ? today().slice(0, 4) + '-12-31' : today(), year: today().slice(0, 4),
-        quarter: '', cycle: section === 'revenue' ? 'quarter' : 'day', status: '', supplier: '', ingredient: '',
+        top: '10', cycle: ['revenue', 'products'].includes(section) ? 'quarter' : 'day', status: '', supplier: '', ingredient: '',
         fromYear: String(Number(today().slice(0, 4)) - 2), toYear: today().slice(0, 4), metric: 'count',
     }))
     const [result, setResult] = useState(null)
@@ -197,16 +200,13 @@ function ReportView({ section, url }) {
     const yearValid = /^\d{4}$/.test(filters.year) && Number(filters.year) >= 1900
     let { from, to } = filters
     if (byYear) {
-        const quarter = section === 'products' && Number(filters.quarter)
-        const first = quarter ? (quarter - 1) * 3 + 1 : 1
-        const last = quarter ? quarter * 3 : 12
-        from = `${filters.year}-${String(first).padStart(2, '0')}-01`
-        to = `${filters.year}-${String(last).padStart(2, '0')}-${last === 6 || last === 9 ? 30 : 31}`
+        from = `${filters.year}-01-01`
+        to = `${filters.year}-12-31`
     }
     if (yearly) { from = filters.fromYear + '-01-01'; to = filters.toYear + '-12-31' }
     const valid = stock || (yearly ? [filters.fromYear, filters.toYear].every(year => /^\d{4}$/.test(year) && Number(year) >= 1900) && filters.fromYear <= filters.toYear : byYear ? yearValid : from && to && from <= to)
     const params = new URLSearchParams(stock ? {} : { from, to })
-    if (section === 'revenue') params.set('cycle', filters.cycle)
+    if (section === 'revenue' || section === 'products') params.set('cycle', filters.cycle)
     if (section === 'invoices' && filters.status) params.set('status', filters.status)
     if (section === 'purchases') {
         if (filters.supplier) params.set('supplier', filters.supplier)
@@ -237,10 +237,10 @@ function ReportView({ section, url }) {
 
     const current = valid && result?.key === requestKey ? result : null
     const data = current?.data
+    const productLimit = filters.top === 'all' ? null : Number(filters.top)
+    const products = data && section === 'products' ? productReport(data.rows, productLimit, filters.cycle) : null
     const table = data && section === 'revenue' ? revenueTable(data.rows, from, to, filters.cycle) :
-        data && section === 'products' ? periodTable(data.rows,
-            [1, 2, 3, 4].filter(quarter => !filters.quarter || quarter === Number(filters.quarter)).map(quarter => [String(quarter), `Quý ${quarter}`]),
-            'amount', 'Món ăn', 'quarter') :
+        products ? products.table :
         data && yearly ? periodTable(data.rows,
             Array.from({ length: Number(filters.toYear) - Number(filters.fromYear) + 1 }, (_, index) => {
                 const year = String(Number(filters.fromYear) + index)
@@ -254,9 +254,11 @@ function ReportView({ section, url }) {
         selected?.key === key && 'report-selected-column',
         section === 'revenue' && row?.[key] < 0 && 'report-negative',
     ].filter(Boolean).join(' ') || undefined
-    const cards = data ? summaries(section, data, columns) : []
+    const cards = products ? [['Số lượng đã bán', number.format(products.quantity)], ['Tổng tiền bán món', money(products.amount, 'USD')]] :
+        data ? summaries(section, data, columns) : []
     const scope = stock ? 'Tồn kho hiện tại' : [
         `Từ ${dayLabel(from)} đến ${dayLabel(to)}`,
+        section === 'products' && `${products?.selection || ''} · Theo ${cycles[filters.cycle].toLowerCase()} · Hai chỉ số tổng quan tính trên toàn bộ sản phẩm trong năm`,
         section === 'revenue' && `Theo ${cycles[filters.cycle].toLowerCase()}`,
         section === 'invoices' && (paymentNames[filters.status] || 'Mọi trạng thái thanh toán'),
         yearly && (filters.metric === 'count' ? 'Số hóa đơn' : 'Tổng tiền hóa đơn (USD)'),
@@ -271,7 +273,8 @@ function ReportView({ section, url }) {
         try {
             const { downloadReport } = await import('./reportExport')
             await downloadReport(format, {
-                section, title, scope, cards, note, ...table, formatCell,
+                section, title: products ? `${title} · ${products.selection} · Theo ${cycles[filters.cycle].toLowerCase()} · Năm ${filters.year}` : title,
+                scope, cards, note, ...table, formatCell,
             })
         } catch {
             toast.error('Không xuất được báo cáo. Vui lòng thử lại.')
@@ -281,7 +284,7 @@ function ReportView({ section, url }) {
     }
 
     return (
-        <div className={`reports-page${section === 'revenue' ? ' report-revenue-page' : ''}`}>
+        <div className={`reports-page${section === 'revenue' ? ' report-revenue-page' : section === 'products' ? ' product-report-page' : ''}`}>
             <div className="page-heading">
                 <h1>{title}</h1>
                 <div className="toolbar">
@@ -298,6 +301,19 @@ function ReportView({ section, url }) {
                         <label className="field">Thống kê<select value={filters.metric} onChange={event => change('metric', event.target.value)}>
                             <option value="count">Số hóa đơn</option><option value="amount">Tổng tiền hóa đơn (USD)</option>
                         </select></label>
+                    </> : section === 'products' ? <>
+                        <label className="field">Năm<select value={filters.year} onChange={event => change('year', event.target.value)}>
+                            {Array.from({ length: currentYear - 1899 }, (_, index) => {
+                                const year = currentYear - index
+                                return <option key={year} value={year}>{year}</option>
+                            })}
+                        </select></label>
+                        <label className="field">Hiển thị<select value={filters.top} onChange={event => change('top', event.target.value)}>
+                            <option value="5">Top 5</option><option value="10">Top 10</option><option value="all">Tất cả</option>
+                        </select></label>
+                        <label className="field">Kỳ báo cáo<select value={filters.cycle} onChange={event => change('cycle', event.target.value)}>
+                            {['year', 'quarter', 'month', 'day'].map(cycle => <option key={cycle} value={cycle}>Theo {cycles[cycle].toLowerCase()}</option>)}
+                        </select></label>
                     </> : byYear ? (
                         <label className="field">Năm
                             <input type="number" min="1900" max="9999" value={filters.year} onChange={event => change('year', event.target.value)} />
@@ -312,14 +328,6 @@ function ReportView({ section, url }) {
                         <label className="field">Chu kỳ
                             <select value={filters.cycle} onChange={event => change('cycle', event.target.value)}>
                                 {Object.entries(cycles).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-                            </select>
-                        </label>
-                    )}
-                    {section === 'products' && (
-                        <label className="field">Quý
-                            <select value={filters.quarter} onChange={event => change('quarter', event.target.value)}>
-                                <option value="">Cả năm</option>
-                                {[1, 2, 3, 4].map(value => <option key={value} value={value}>Quý {value}</option>)}
                             </select>
                         </label>
                     )}
@@ -357,40 +365,45 @@ function ReportView({ section, url }) {
                     {cards.length > 0 && (
                         <div className="stat-grid report-stats">
                             {cards.map(([label, value], index) => (
-                                <section className={section === 'revenue' && index === 2 && sum(data.rows, 'balance') < 0 ? 'stat-card report-loss-card' : 'stat-card'} key={label}><p>{label}</p><strong>{value}</strong></section>
+                                <section className={section === 'revenue' && index === 2 && sum(data.rows, 'balance') < 0 ? 'stat-card report-loss-card' : 'stat-card'} key={label}>
+                                    <p>{label}</p><strong>{value}</strong>
+                                    {products && <small>Toàn bộ sản phẩm · Năm {filters.year}</small>}
+                                </section>
                             ))}
                         </div>
                     )}
-                    {section === 'revenue' && <RevenueBarChart rows={revenueRows} cycle={filters.cycle} selectedQuarter={selectedQuarter} onSelect={selectQuarter} />}
-                    <div className={section === 'revenue' ? `report-revenue-details${selected ? ' has-quarter' : ''}` : undefined}>
-                        <section className="panel">
-                            <div className="panel-heading"><h2>Số liệu chi tiết</h2></div>
-                            <div className="table-scroll">
-                                <table className={`data-table${matrix ? ' report-matrix' : ''}`}>
-                                    <thead><tr>{table.columns.map(([key, label]) => <th key={key} scope="col" className={cellClass(null, key)}>
-                                        {section === 'revenue' && filters.cycle === 'quarter' && key !== 'name' && key !== 'total'
-                                            ? <button type="button" className="report-quarter-heading" aria-pressed={selectedQuarter === key}
-                                                aria-controls="report-quarter-detail" onClick={() => selectQuarter(key)}>{label}</button> : label}
-                                    </th>)}</tr></thead>
-                                    <tbody>
-                                        {table.rows.map((row, index) => (
-                                            <tr key={index}>
-                                                {table.columns.map(column => (
-                                                    matrix && column[0] === 'name' ? <th key="name" scope="row">{row.name}</th> : <td key={column[0]} className={cellClass(row, column[0])}>
-                                                        {column[0] === 'low' && row.low
-                                                            ? <span className="badge badge-amber">{formatCell(row, column)}</span>
-                                                            : formatCell(row, column)}
-                                                    </td>
-                                                ))}
-                                            </tr>
-                                        ))}
-                                    </tbody>
-                                </table>
-                            </div>
-                            {!data.rows.length && <p className="empty-state">Không có dữ liệu báo cáo trong kỳ đã chọn.</p>}
-                        </section>
-                        {selected && <RevenueDonut row={selected} onClose={() => setSelectedQuarter('')} />}
-                    </div>
+                    {products ? <ProductReport report={products} limit={productLimit} year={filters.year} cycle={filters.cycle} /> : <>
+                        {section === 'revenue' && <RevenueBarChart rows={revenueRows} cycle={filters.cycle} selectedQuarter={selectedQuarter} onSelect={selectQuarter} />}
+                        <div className={section === 'revenue' ? `report-revenue-details${selected ? ' has-quarter' : ''}` : undefined}>
+                            <section className="panel">
+                                <div className="panel-heading"><h2>Số liệu chi tiết</h2></div>
+                                <div className="table-scroll">
+                                    <table className={`data-table${matrix ? ' report-matrix' : ''}`}>
+                                        <thead><tr>{table.columns.map(([key, label]) => <th key={key} scope="col" className={cellClass(null, key)}>
+                                            {section === 'revenue' && filters.cycle === 'quarter' && key !== 'name' && key !== 'total'
+                                                ? <button type="button" className="report-quarter-heading" aria-pressed={selectedQuarter === key}
+                                                    aria-controls="report-quarter-detail" onClick={() => selectQuarter(key)}>{label}</button> : label}
+                                        </th>)}</tr></thead>
+                                        <tbody>
+                                            {table.rows.map((row, index) => (
+                                                <tr key={index}>
+                                                    {table.columns.map(column => (
+                                                        matrix && column[0] === 'name' ? <th key="name" scope="row">{row.name}</th> : <td key={column[0]} className={cellClass(row, column[0])}>
+                                                            {column[0] === 'low' && row.low
+                                                                ? <span className="badge badge-amber">{formatCell(row, column)}</span>
+                                                                : formatCell(row, column)}
+                                                        </td>
+                                                    ))}
+                                                </tr>
+                                            ))}
+                                        </tbody>
+                                    </table>
+                                </div>
+                                {!data.rows.length && <p className="empty-state">Không có dữ liệu báo cáo trong kỳ đã chọn.</p>}
+                            </section>
+                            {selected && <RevenueDonut row={selected} onClose={() => setSelectedQuarter('')} />}
+                        </div>
+                    </>}
                     {note && <p className="muted report-note">{note}</p>}
                 </>
             )}

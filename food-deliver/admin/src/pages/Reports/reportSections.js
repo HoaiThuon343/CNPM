@@ -25,7 +25,7 @@ export const reportSections = {
         title: 'Doanh thu sản phẩm',
         byYear: true,
         columns: [['name', 'Món ăn'], ['quantity', 'Số lượng', 'number'], ['amount', 'Thành tiền món', 'USD']],
-        note: 'Mỗi hàng là một món ăn, mỗi cột là một quý trong năm đã chọn. Thành tiền món lấy theo số lượng và đơn giá trên hóa đơn thuộc doanh thu chính thức, trước giảm giá và chưa gồm phí giao hàng.',
+        note: 'Tiền bán món = số lượng × đơn giá đã lưu trên hóa đơn thuộc doanh thu chính thức: sau giảm giá trực tiếp theo sản phẩm, trước giảm voucher và chưa gồm phí giao hàng. Hai chỉ số tổng quan tính trên toàn bộ sản phẩm trong năm. Bảng chọn Top N theo tổng năm hoặc tất cả sản phẩm, rồi chia theo kỳ đã chọn. Chỉ kỳ quý có biểu đồ, xếp hạng độc lập từng quý.',
     },
     discounts: {
         title: 'Trước và sau giảm giá',

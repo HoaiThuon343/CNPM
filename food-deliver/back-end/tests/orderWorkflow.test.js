@@ -480,6 +480,46 @@ describe(
             const quarterly = await request('/reports/products?from=2026-04-01&to=2026-06-30', undefined, 'admin');
             assert.equal(quarterly.data.data.rows.reduce((total, row) => total + row.amount, 0), 2100);
             assert.equal((await request('/reports/products?from=2026-01-01&to=2026-12-31', undefined, 'courier')).status, 403);
+            for (const [cycle, expected] of [
+                ['year', [['2026', String(first), 3700], ['2026', String(second), 900]]],
+                ['month', [['2026-03', String(first), 2000], ['2026-04', String(first), 1200],
+                    ['2026-04', String(second), 900], ['2026-10', String(first), 500]]],
+                ['day', [['2026-03-31', String(first), 2000], ['2026-04-01', String(first), 1200],
+                    ['2026-04-02', String(second), 900], ['2026-10-01', String(first), 500]]],
+            ]) {
+                const result = await request(`/reports/products?from=2026-01-01&to=2026-12-31&cycle=${cycle}`, undefined, 'admin');
+                assert.equal(result.status, 200);
+                assert.deepEqual(result.data.data.rows.map(row => [row.period, row.id, row.amount]).sort(), expected.sort());
+            }
+            assert.equal((await request('/reports/products?from=2026-01-01&to=2026-12-31&cycle=week', undefined, 'admin')).status, 400);
+        });
+        test('product report returns every product in all quarters using discounted historical prices without allocating vouchers', async () => {
+            const products = await productModel.create(Array.from({ length: 11 }, (_, index) => ({
+                name: `Current name ${index}`, description: 'Historical report test', category: 'Bakery', price: 99, status: 'inactive',
+            })));
+            for (const month of [1, 4, 7, 10]) {
+                const order = await createOrder();
+                const items = products.map((product, index) => ({
+                    productId: product._id, name: `Historical dish ${index}`, originalPrice: 10, price: 2.35, quantity: index + 1,
+                }));
+                await orderModel.updateOne({ _id: order._id }, { $set: {
+                    items, subtotal: 155.1, totalBeforeDiscount: 160.1, discountAmount: 3, amount: 157.1,
+                } });
+                assert.equal((await advance(order, 'CONFIRMED')).status, 200);
+                const date = new Date(`2026-${String(month).padStart(2, '0')}-15T12:00:00+07:00`);
+                await invoiceModel.updateOne({ orderId: order._id }, { $set: { paymentStatus: 'PAID', paidAt: date } });
+                await orderModel.updateOne({ _id: order._id }, { $set: { status: 'COMPLETED', completedAt: date } });
+            }
+            const report = await request('/reports/products?from=2026-01-01&to=2026-12-31', undefined, 'admin');
+            assert.equal(report.status, 200);
+            const rows = report.data.data.rows;
+            assert.equal(rows.length, 44);
+            for (const quarter of ['1', '2', '3', '4']) {
+                const entries = rows.filter(row => row.quarter === quarter);
+                assert.equal(entries.length, 11);
+                assert.equal(entries.reduce((total, row) => total + row.amount, 0), 15510);
+                assert.ok(entries.every(row => row.name.startsWith('Historical dish') && row.amount === row.quantity * 235));
+            }
         });
         test('revenue reports combine paid invoices and confirmed USD purchases in Vietnam periods', async () => {
             const march = new Date('2026-03-31T16:59:59Z');

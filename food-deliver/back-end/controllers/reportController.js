@@ -122,12 +122,15 @@ async function reportRows(section, period, query) {
             }), true) };
         }
         case 'products': {
+            const cycle = query.cycle || 'quarter';
             const invoices = await revenueInvoices(period);
             const items = invoices.sort((a, b) => b.date - a.date).flatMap(invoice => invoice.items.map(item => ({
                 ...item, year: bucket(invoice.date, 'year'), quarter: bucket(invoice.date, 'quarter').split('Q')[1],
+                period: bucket(invoice.date, cycle),
             })));
-            const rows = groupBy(items, item => `${item.productId}:${item.year}:${item.quarter}`,
-                item => ({ id: String(item.productId), name: item.name, year: item.year, quarter: item.quarter, quantity: 0, amount: 0 }),
+            const rows = groupBy(items, item => `${item.productId}:${item.period}`,
+                item => ({ id: String(item.productId), name: item.name, year: item.year, quarter: item.quarter,
+                    ...(query.cycle && { period: item.period }), quantity: 0, amount: 0 }),
                 (row, item) => {
                     row.quantity += item.quantity;
                     row.amount += item.quantity * toCents(item.price);
