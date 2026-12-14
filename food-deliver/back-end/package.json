@@ -8,6 +8,7 @@
     "server": "nodemon server.js",
     "create-admin": "node scripts/createAdmin.js",
     "seed-orders-2026": "node scripts/seedOrders2026.js",
+    "seed-purchases-2026": "node scripts/seedPurchases2026.js",
     "test": "node --test"
   },
   "author": "",

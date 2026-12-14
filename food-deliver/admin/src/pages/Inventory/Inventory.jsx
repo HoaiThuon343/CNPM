@@ -3,6 +3,7 @@ import { Link, Navigate, useParams, useSearchParams } from 'react-router-dom'
 import axios from 'axios'
 import { toast } from 'react-toastify'
 import { formatMoney, toCents } from '../../../../shared/money.js'
+import IngredientImport from './IngredientImport'
 import './Inventory.css'
 
 const titles = {
@@ -165,6 +166,7 @@ const Inventory = ({ url, user }) => {
     const [form, setForm] = useState(null)
     const [formError, setFormError] = useState('')
     const [saving, setSaving] = useState(false)
+    const [importing, setImporting] = useState(false)
     const detailRef = useRef(null)
     const formRef = useRef(null)
     const endpoint = `${url}/api/inventory`
@@ -312,12 +314,16 @@ const Inventory = ({ url, user }) => {
                 <h1>{titles[section]}</h1>
                 <div className="toolbar">
                     <button className="button button-light" disabled={loading || saving} onClick={refresh}>Làm mới</button>
+                    {section === 'ingredients' && canEdit && <button className="button button-light" disabled={loading || !data || saving}
+                        onClick={() => setImporting(true)}><span aria-hidden="true">↥</span> Nhập Excel</button>}
                     {!isStock && canEdit && (
                         <button className="button" disabled={loading || !data || saving || (isPurchase && (!activeSuppliers.length || !activeIngredients.length))}
                             onClick={() => openForm()}>{isPurchase ? 'Lập phiếu nhập' : `Thêm ${titles[section].toLocaleLowerCase('vi')}`}</button>
                     )}
                 </div>
             </div>
+            {importing && section === 'ingredients' && canEdit && <IngredientImport endpoint={endpoint} token={token}
+                onClose={() => setImporting(false)} onImported={() => { setImporting(false); refresh() }} />}
             {error && <p className="form-error" role="alert">{error}</p>}
             {isPurchase && canEdit && data && (!activeSuppliers.length || !activeIngredients.length) && (
                 <p>Cần có <Link to="/inventory/suppliers">nhà cung cấp đang hoạt động</Link> và <Link to="/inventory/ingredients">nguyên liệu đang sử dụng</Link> để lập phiếu nhập.</p>

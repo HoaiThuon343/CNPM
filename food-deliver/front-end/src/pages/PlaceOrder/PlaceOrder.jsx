@@ -107,14 +107,14 @@ const PlaceOrder = () => {
     const deliveryFee = hasItems ? deliveryCharge : 0;
     const applied = guestPending?.promotionCode
         ? { code: guestPending.promotionCode, discountAmount: guestPending.discountAmount }
-        : token && coupon?.subtotal === subtotal ? coupon : null;
+        : coupon?.subtotal === subtotal ? coupon : null;
     const discount = applied?.discountAmount ?? 0;
     const total = guestPending?.expectedAmount ??
         (toCents(subtotal) + toCents(deliveryFee) - toCents(discount)) / 100;
     const cartLines = () => Object.entries(cartItems).map(([productId, quantity]) => ({ productId, quantity }));
 
     const applyCode = async () => {
-        if (!token || checkingCode || isSubmitting) return;
+        if (retryPending || checkingCode || isSubmitting) return;
         if (!codeInput.trim()) {
             setCouponError('Enter a promo code.');
             return;
@@ -124,7 +124,7 @@ const PlaceOrder = () => {
         try {
             const { data } = await axios.post(`${url}/api/order/quote`, {
                 items: cartLines(), promotionCode: codeInput.trim(),
-            }, { timeout: 10000, headers: { Authorization: `Bearer ${token}` } });
+            }, { timeout: 10000, ...(token && { headers: { Authorization: `Bearer ${token}` } }) });
             if (toCents(data.data.subtotal) !== toCents(subtotal)) {
                 setCouponError('Cart prices have changed. Review the new total and apply the code again.');
                 await fetchProductList();
@@ -191,7 +191,7 @@ const PlaceOrder = () => {
             toast.error('Choose a saved delivery address or add a new address before placing the order.');
             return;
         }
-        if (token && coupon && !applied) {
+        if (coupon && !applied) {
             setCoupon(null);
             setCouponError('Your cart changed. Apply the code again before placing the order.');
             return;
@@ -215,6 +215,7 @@ const PlaceOrder = () => {
                 },
                 expectedAmount: total,
                 note: note.trim(),
+                ...(applied && { promotionCode: applied.code }),
                 ...(token && selectedAddressId && { addressId: selectedAddressId }),
             };
 
@@ -222,7 +223,7 @@ const PlaceOrder = () => {
             if (token) {
                 response = await axios.post(
                     `${url}/api/order/place`,
-                    { ...orderData, ...(applied && { promotionCode: applied.code }) },
+                    orderData,
                     {
                         headers: { Authorization: `Bearer ${token}` },
                     },
@@ -238,6 +239,7 @@ const PlaceOrder = () => {
                     ).join('');
                     pending.current = {
                         ...orderData,
+                        ...(applied && { discountAmount: applied.discountAmount }),
                         requestId: crypto.randomUUID(),
                         trackingCode,
                         items: cartLines().map(
@@ -417,26 +419,24 @@ const PlaceOrder = () => {
                     <div className="cart-total">
                         <h2>Order Summary</h2>
 
-                        {token && (
-                            <div className="checkout-promo">
-                                <label htmlFor="checkout-promo-code">Promo code</label>
-                                <div>
-                                    <input id="checkout-promo-code" maxLength={24} value={applied?.code || codeInput}
-                                        disabled={checkingCode || isSubmitting || Boolean(applied)} autoComplete="off"
-                                        onChange={(event) => { setCodeInput(event.target.value); setCouponError(''); }}
-                                        onKeyDown={(event) => {
-                                            if (event.key === 'Enter') { event.preventDefault(); applyCode(); }
-                                        }} />
-                                    {applied ? (
-                                        <button type="button" disabled={isSubmitting}
-                                            onClick={() => { setCoupon(null); setCodeInput(''); }}>Remove</button>
-                                    ) : (
-                                        <button type="button" disabled={checkingCode || isSubmitting} onClick={applyCode}>Apply</button>
-                                    )}
-                                </div>
-                                {couponError && <p role="alert">{couponError}</p>}
+                        <div className="checkout-promo">
+                            <label htmlFor="checkout-promo-code">Promo code</label>
+                            <div>
+                                <input id="checkout-promo-code" maxLength={24} value={applied?.code || codeInput}
+                                    disabled={retryPending || checkingCode || isSubmitting || Boolean(applied)} autoComplete="off"
+                                    onChange={(event) => { setCodeInput(event.target.value); setCouponError(''); }}
+                                    onKeyDown={(event) => {
+                                        if (event.key === 'Enter') { event.preventDefault(); applyCode(); }
+                                    }} />
+                                {applied ? (
+                                    <button type="button" disabled={retryPending || isSubmitting}
+                                        onClick={() => { setCoupon(null); setCodeInput(''); }}>Remove</button>
+                                ) : (
+                                    <button type="button" disabled={retryPending || checkingCode || isSubmitting} onClick={applyCode}>Apply</button>
+                                )}
                             </div>
-                        )}
+                            {couponError && <p role="alert">{couponError}</p>}
+                        </div>
                         <div>
                             <div className="cart-total-details">
                                 <p>Subtotal</p>

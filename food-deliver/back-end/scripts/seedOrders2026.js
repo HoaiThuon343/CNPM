@@ -51,7 +51,6 @@ function sampleOrders(products, admin, couriers) {
                 items, subtotal: subtotalCents / 100, deliveryFee: 5, amount: (subtotalCents + 500) / 100, discountAmount: 0,
                 address: { name: customerNames[orders.length % customerNames.length],
                     phone: `000000${String(orders.length % customerNames.length + 1).padStart(4, '0')}`, address: 'Địa chỉ dữ liệu mẫu, TP. Hồ Chí Minh' },
-                note: `[DỮ LIỆU MẪU 2026] ${key} — dùng kiểm tra báo cáo, không trừ số lượng món hiện tại.`,
                 status: 'COMPLETED', paymentMethod: 'COD', paymentStatus: 'PAID', date,
                 confirmedAt: new Date(+date + 5 * minute), confirmedBy: admin._id, confirmedByName: admin.name,
                 preparingAt: new Date(+date + 8 * minute), preparingBy: admin._id,

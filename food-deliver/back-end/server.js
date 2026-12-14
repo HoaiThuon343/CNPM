@@ -40,6 +40,8 @@ await categoryModel.init()
 await productModel.init()
 await initializeCategories()
 await Promise.all([Ingredient.init(), Supplier.init(), Purchase.init(), Promotion.init()])
+await Purchase.initializeCodeCounter()
+await Purchase.upgradeLegacyCodes()
 
 // api endpoints
 app.use("/api/product", productRouter)

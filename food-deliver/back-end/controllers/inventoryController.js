@@ -1,4 +1,3 @@
-import { randomBytes } from 'node:crypto';
 import mongoose from 'mongoose';
 import validator from 'validator';
 import { toCents } from '../../shared/money.js';
@@ -55,13 +54,50 @@ const draftFilter = ({ params, body }) => {
     return { _id: validId(params.id), status: 'DRAFT', revision: body.revision };
 };
 
-export const saveIngredient = handle(async ({ body, params }) => {
-    const values = {
-        ...catalogValues(body),
-        unit: field(body.unit, 'Đơn vị tính', 25, true),
-        description: field(body.description, 'Mô tả', 500),
-        minimum: Math.round(decimal(body.minimum, 3, 'Mức tồn tối thiểu') * 1000),
+const ingredientValues = (body) => ({
+    ...catalogValues(body),
+    unit: field(body.unit, 'Đơn vị tính', 25, true),
+    description: field(body.description, 'Mô tả', 500),
+    minimum: Math.round(decimal(body.minimum, 3, 'Mức tồn tối thiểu') * 1000),
+});
+
+export const importIngredients = handle(async ({ body }) => {
+    if (!Array.isArray(body?.rows) || !body.rows.length || body.rows.length > 100) {
+        fail('Tệp cần có từ 1 đến 100 dòng nguyên liệu.');
+    }
+    const validate = async (session = null) => {
+        const codes = body.rows.map(row => typeof row?.code === 'string' ? row.code.trim().toUpperCase() : '');
+        const existing = new Set((await Ingredient.find({ code: { $in: codes.filter(Boolean) } })
+            .select('code').session(session).lean()).map(item => item.code));
+        return body.rows.map((row, index) => {
+            try {
+                const code = field(codes[index], 'Mã nguyên liệu', 25, true);
+                if (codes.indexOf(code) !== codes.lastIndexOf(code)) fail('Mã nguyên liệu trùng trong tệp.');
+                if (existing.has(code)) fail('Mã nguyên liệu đã tồn tại trong hệ thống.');
+                return { values: { ...ingredientValues({
+                    name: row?.name, unit: row?.unit, minimum: row?.minimum === '' || row?.minimum == null ? 0 : row.minimum,
+                    status: 'active', description: '',
+                }), code } };
+            } catch (error) {
+                if (!error.status) throw error;
+                return { error: { index, message: error.message } };
+            }
+        });
     };
+    if (body.confirmed !== true) {
+        const rows = await validate();
+        return { count: rows.length, errors: rows.flatMap(row => row.error ? [row.error] : []) };
+    }
+    return mongoose.connection.transaction(async session => {
+        const rows = await validate(session);
+        if (rows.some(row => row.error)) fail('Dữ liệu có lỗi hoặc mã đã tồn tại. Vui lòng kiểm tra lại tệp Excel.');
+        const created = await Ingredient.insertMany(rows.map(row => row.values), { session });
+        return { created: created.length };
+    });
+});
+
+export const saveIngredient = handle(async ({ body, params }) => {
+    const values = ingredientValues(body);
     if (!params.id) return Ingredient.create({ ...values, code: field(body.code, 'Mã nguyên liệu', 25, true) });
     const id = validId(params.id);
     const updated = await Ingredient.findOneAndUpdate(
@@ -134,7 +170,7 @@ export const savePurchase = handle(async (req) => {
     const values = { supplierId, supplierName: supplier.name, items, currency, total: totalMinor / scale,
         note: field(body.note, 'Ghi chú', 500) };
     if (!params.id) return Purchase.create({
-        ...values, code: `PN-${randomBytes(5).toString('hex').toUpperCase()}`,
+        ...values, code: await Purchase.nextCode(),
         createdBy: user.id, createdByName: user.name,
     });
     const updated = await Purchase.findOneAndUpdate(

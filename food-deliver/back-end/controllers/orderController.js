@@ -190,10 +190,9 @@ const guestOrder = async (req, res) => {
             }
             return existing;
         };
-        // Recover an already-saved receipt, including orders created under the previous policy.
+        // Recover a saved receipt before rechecking prices or voucher availability.
         const existing = await existingOrder();
         if (existing) return res.json({ success: true, order: orderView(existing) });
-        if (code) throw createHttpError("Sign in to use a promo code. Guest checkout is available with COD.", 403);
 
         let order;
         try {
@@ -201,7 +200,7 @@ const guestOrder = async (req, res) => {
                 const previous = await existingOrder(session);
                 if (previous) return previous;
                 const { subtotalCents, orderItems } = await priceItems(requestedItems, true, session);
-                const pricing = await priceOrder(subtotalCents);
+                const pricing = await priceOrder(subtotalCents, code, session);
                 checkTotal(pricing.amount, expectedAmount);
                 await reserveStock(orderItems, session);
                 const [created] = await orderModel.create([{

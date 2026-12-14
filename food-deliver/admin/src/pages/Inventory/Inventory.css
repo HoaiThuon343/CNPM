@@ -4,6 +4,26 @@
     align-items: start;
     grid-template-columns: minmax(0, 1fr);
 }
+.inventory-page .ingredient-import {
+    max-width: 1000px;
+    width: calc(100% - 32px);
+    margin: auto;
+    padding: 0;
+    border: 1px solid var(--admin-border);
+    color: inherit;
+    font: inherit;
+}
+.ingredient-import::backdrop { background: #141a2d55; }
+.ingredient-import-toolbar { align-items: end; flex-wrap: wrap; }
+.ingredient-import-toolbar .field { flex: 1; min-width: 200px; }
+.ingredient-import-note { color: var(--admin-muted); font-size: 13px; }
+.ingredient-import-preview { max-height: 350px; overflow: auto; }
+.ingredient-import .data-table { width: 100%; table-layout: fixed; }
+.inventory-page .ingredient-import .data-table :is(th, td) { padding: 10px; white-space: normal; overflow-wrap: anywhere; }
+.inventory-page .ingredient-import .data-table :is(th, td):first-child { width: 60px; white-space: nowrap; }
+.ingredient-import-invalid { background: #fff0ee; }
+.ingredient-import-invalid td:last-child { color: #b84b4b; }
+.ingredient-import-confirm { margin-top: 18px; padding: 14px; background: var(--admin-soft); border-radius: 10px; }
 .inventory-layout.with-detail {
     grid-template-columns: minmax(340px, 0.9fr) minmax(0, 1.5fr);
 }

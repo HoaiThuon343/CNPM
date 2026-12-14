@@ -25,9 +25,9 @@ const orderRouter = express.Router();
 orderRouter.post("/guest", guestOrder);
 orderRouter.post("/lookup", lookupGuestOrder);
 orderRouter.post("/guest/cancel", cancelGuestOrder);
+orderRouter.post("/quote", quoteOrder);
 
 // Customer order operations
-orderRouter.post("/quote", checkAuth, checkRole(["user"]), quoteOrder);
 orderRouter.post("/place", checkAuth, checkRole(["user"]), placeOrder);
 orderRouter.post("/userorders", checkAuth, checkRole(["user"]), userOrders);
 orderRouter.post("/cancel", checkAuth, checkRole(["user"]), cancelOrder);

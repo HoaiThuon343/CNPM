@@ -10,7 +10,7 @@ const expiry = new Intl.DateTimeFormat('en', {
 })
 
 export default function Offers() {
-    const { url, token } = useContext(StoreContext)
+    const { url } = useContext(StoreContext)
     const [result, setResult] = useState(null)
 
     useEffect(() => {
@@ -26,7 +26,7 @@ export default function Offers() {
     return (
         <section className="offers-page">
             <header><h1>Offers &amp; Coupons</h1><Link to="/menu">View menu →</Link></header>
-            {!token && result?.offers?.some(offer => offer.mode !== 'automatic') && <p className="offers-sign-in">Sign in to use a promo code at checkout.</p>}
+            {result?.offers?.some(offer => offer.mode !== 'automatic') && <p className="offers-promo-hint">Enter a promo code at checkout to apply the discount.</p>}
             {!result && <p>Loading offers…</p>}
             {result?.error && <p role="alert">{result.error}</p>}
             {result?.offers?.length === 0 && <p>No offers are available right now.</p>}

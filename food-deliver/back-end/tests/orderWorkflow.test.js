@@ -16,8 +16,9 @@ import productRouter from '../routes/productRoute.js';
 import promotionRouter from '../routes/promotionRoute.js';
 import userRouter from '../routes/userRoute.js';
 import cartRouter from '../routes/cartRoute.js';
+import inventoryRouter from '../routes/inventoryRoute.js';
 import Staff, { initializeStaff } from '../models/staffModel.js';
-import { Purchase } from '../models/inventoryModel.js';
+import { Ingredient, Supplier, Purchase } from '../models/inventoryModel.js';
 import Promotion from '../models/promotionModel.js';
 import Customer from '../models/customerModel.js';
 import Cart from '../models/cartModel.js';
@@ -39,7 +40,7 @@ describe(
             });
         const request = async (path, body, actor = 'manager', method = body === undefined ? 'GET' : 'POST') => {
             const response = await fetch(
-                /^\/(product|promotions|user|cart)\b/.test(path) ? url.replace('/order', '') + path : url + path,
+                /^\/(product|promotions|user|cart|inventory)\b/.test(path) ? url.replace('/order', '') + path : url + path,
                 {
                     method,
                     headers: {
@@ -109,6 +110,8 @@ describe(
                 CartDetail.init(),
                 Staff.init(),
                 Purchase.init(),
+                Ingredient.init(),
+                Supplier.init(),
             ]);
             await orderModel.initializeCodeCounter();
             await invoiceModel.initializeCodeCounter();
@@ -167,6 +170,7 @@ describe(
             app.use('/api/promotions', promotionRouter);
             app.use('/api/user', userRouter);
             app.use('/api/cart', cartRouter);
+            app.use('/api/inventory', inventoryRouter);
             server = app.listen(0, '127.0.0.1');
             await new Promise((resolve) => server.once('listening', resolve));
             url = `http://127.0.0.1:${server.address().port}/api/order`;
@@ -181,6 +185,7 @@ describe(
             await Promotion.deleteMany({});
             await Staff.deleteMany({});
             await Purchase.deleteMany({});
+            await Ingredient.deleteMany({});
             await mongoose.connection
                 .collection('counters')
                 .updateOne({ _id: 'order-code' }, { $set: { sequence: 0 } }, { upsert: true });
@@ -639,6 +644,103 @@ describe(
                 await Customer.deleteMany({ _id: { $in: customers.map(customer => customer._id) } });
                 await userModel.deleteMany({ _id: { $in: ['cartOwner', 'otherCartOwner'].map(name => accounts[name]?._id).filter(Boolean) } });
             }
+        });
+        test('ingredient Excel preview requires permission and saves only after explicit confirmation', async () => {
+            const rows = [{ code: ' nl021 ', name: ' Almond flour ', unit: 'kg', minimum: 1.235,
+                stock: 999999, status: 'inactive' }, { code: 'NL022', name: 'Honey', unit: 'lít', minimum: '' }];
+            const path = '/inventory/ingredients/import';
+            assert.equal((await request(path, { rows }, null)).status, 401);
+            assert.equal((await request(path, { rows }, 'manager')).status, 403);
+            assert.equal((await request(path, { rows }, 'customer')).status, 403);
+            const preview = await request(path, { rows }, 'admin');
+            assert.equal(preview.status, 200);
+            assert.deepEqual(preview.data.data, { count: 2, errors: [] });
+            assert.equal(await Ingredient.countDocuments(), 0);
+            assert.equal((await request(path, { rows, confirmed: 'true' }, 'admin')).status, 200);
+            assert.equal(await Ingredient.countDocuments(), 0);
+            const saved = await request(path, { rows, confirmed: true }, 'admin');
+            assert.equal(saved.status, 200);
+            assert.equal(saved.data.data.created, 2);
+            const ingredients = await Ingredient.find().sort({ code: 1 }).lean();
+            assert.equal(ingredients[0].code, 'NL021');
+            assert.equal(ingredients[0].name, 'Almond flour');
+            assert.equal(ingredients[0].minimum, 1235);
+            assert.equal(ingredients[1].minimum, 0);
+            assert.ok(ingredients.every(item => item.status === 'active' && item.stock === 0));
+            assert.equal((await request(path, { rows, confirmed: true }, 'admin')).status, 400);
+            assert.equal(await Ingredient.countDocuments(), 2);
+        });
+        test('ingredient import marks invalid rows and rejects the whole batch including late duplicates', async () => {
+            const path = '/inventory/ingredients/import';
+            const row = { code: 'NL001', name: 'Flour', unit: 'kg', minimum: 2 };
+            await Ingredient.create({ ...row, minimum: 2000 });
+            const rows = [row, { ...row, code: 'nl002' }, { ...row, code: ' NL002 ' },
+                { ...row, code: 'NL003', name: '' }, { ...row, code: 'NL004', unit: '' },
+                { ...row, code: 'NL005', minimum: -1 }, { ...row, code: 'NL006', minimum: 0.0001 },
+                { ...row, code: 'NL007', minimum: 100001 }, { ...row, code: 'NL008', minimum: { $gt: 0 } },
+                null, { ...row, code: 'NL010' }];
+            const preview = await request(path, { rows }, 'admin');
+            assert.equal(preview.status, 200);
+            assert.deepEqual(preview.data.data.errors.map(error => error.index), [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]);
+            assert.equal((await request(path, { rows, confirmed: true }, 'admin')).status, 400);
+            assert.equal(await Ingredient.countDocuments(), 1);
+            for (const invalid of [{}, { rows: [] }, { rows: Array(101).fill(row) }]) {
+                assert.equal((await request(path, invalid, 'admin')).status, 400);
+            }
+            const valid = [{ ...row, code: 'NL020' }, { ...row, code: 'NL021' }];
+            assert.deepEqual((await request(path, { rows: valid }, 'admin')).data.data.errors, []);
+            await Ingredient.create({ ...row, code: 'NL021' });
+            assert.equal((await request(path, { rows: valid, confirmed: true }, 'admin')).status, 400);
+            assert.equal(await Ingredient.countDocuments({ code: 'NL020' }), 0);
+            const imports = await Promise.all([
+                request(path, { rows: [{ ...row, code: 'NL030' }, { ...row, code: 'NL031' }], confirmed: true }, 'admin'),
+                request(path, { rows: [{ ...row, code: 'NL032' }, { ...row, code: 'NL031' }], confirmed: true }, 'admin'),
+            ]);
+            assert.equal(imports.filter(result => result.status === 200).length, 1);
+            assert.equal(await Ingredient.countDocuments({ code: { $in: ['NL030', 'NL031', 'NL032'] } }), 2);
+        });
+        test('purchase codes are unique in parallel, resume after saved codes and stop at four digits', async () => {
+            await mongoose.connection.collection('counters').deleteOne({ _id: 'purchase-code' });
+            await Purchase.initializeCodeCounter();
+            const codes = await Promise.all(Array.from({ length: 10 }, () => Purchase.nextCode()));
+            assert.equal(new Set(codes).size, 10);
+            assert.ok(codes.every(code => /^PN-\d{4}$/.test(code)));
+            await Purchase.create({ code: 'PN-0040', supplierId: new mongoose.Types.ObjectId(),
+                supplierName: 'Supplier', createdBy: accounts.admin._id, createdByName: 'Admin' });
+            await Purchase.initializeCodeCounter();
+            assert.equal(await Purchase.nextCode(), 'PN-0041');
+            await mongoose.connection.collection('counters').updateOne(
+                { _id: 'purchase-code' }, { $set: { sequence: 9999 } },
+            );
+            await assert.rejects(() => Purchase.nextCode(), error => error.status === 409);
+            assert.equal(await Purchase.countDocuments(), 1);
+        });
+        test('purchase code migration preserves receipt data, is repeatable and rolls back at capacity', async () => {
+            await mongoose.connection.collection('counters').deleteOne({ _id: 'purchase-code' });
+            const base = { supplierId: new mongoose.Types.ObjectId(), supplierName: 'Supplier',
+                createdBy: accounts.admin._id, createdByName: 'Admin', total: 123.45, currency: 'USD',
+                status: 'CONFIRMED', confirmedAt: new Date('2026-01-02T02:00:00Z') };
+            await Purchase.create({ ...base, code: 'PN-0007' });
+            const legacy = await Purchase.create({ ...base, code: 'PN-MAU26-011' });
+            const before = await Purchase.findById(legacy._id).lean();
+            await Purchase.initializeCodeCounter();
+            assert.equal(await Purchase.upgradeLegacyCodes(), 1);
+            const after = await Purchase.findById(legacy._id).select('+legacyCode').lean();
+            assert.equal(after.code, 'PN-0008');
+            assert.equal(after.legacyCode, before.code);
+            const { code: oldCode, ...oldValues } = before;
+            const { code: newCode, legacyCode, ...newValues } = after;
+            assert.deepEqual(newValues, oldValues);
+            assert.equal(await Purchase.upgradeLegacyCodes(), 0);
+            assert.equal(await Purchase.nextCode(), 'PN-0009');
+            await Purchase.create({ ...base, code: 'PN-OTHER-LEGACY' });
+            await mongoose.connection.collection('counters').updateOne(
+                { _id: 'purchase-code' }, { $set: { sequence: 9999 } },
+            );
+            const unchanged = await Purchase.find().sort({ _id: 1 }).lean();
+            await assert.rejects(() => Purchase.upgradeLegacyCodes(), /bốn chữ số/);
+            assert.deepEqual(await Purchase.find().sort({ _id: 1 }).lean(), unchanged);
+            assert.equal((await mongoose.connection.collection('counters').findOne({ _id: 'purchase-code' })).sequence, 9999);
         });
         test('confirmation snapshots the order and creates one unpaid invoice', async () => {
             const order = await createOrder();
@@ -1174,7 +1276,7 @@ describe(
             await request(promoPath, { ...input, startsAt: new Date(0).toISOString(), endsAt: new Date(1000).toISOString() }, 'admin', 'PUT');
             assert.equal((await request(promoPath + '/status', { active: true }, 'admin', 'PATCH')).status, 409);
         });
-        test('guests can view promotions and place COD orders but only customers can apply a code', async () => {
+        test('guests can quote and apply vouchers to COD orders without an account', async () => {
             const input = promoInput();
             const promo = (await request('/promotions', input, 'admin')).data.data;
             const item = { productId: (await promoProduct()).id, quantity: 2, price: 10 };
@@ -1186,16 +1288,88 @@ describe(
             const offers = await request('/promotions/available', undefined, null);
             assert.equal(offers.status, 200);
             assert.equal(offers.data.data[0].code, input.code);
-            assert.equal((await request('/quote', payload, null)).status, 401);
-            assert.equal((await request('/quote', payload, 'admin')).status, 403);
-            assert.equal((await request('/guest', payload, null)).status, 403);
+            const quote = await request('/quote', payload, null);
+            assert.equal(quote.status, 200);
+            assert.equal(quote.data.data.amount, 23);
+            assert.equal(quote.data.data.discountAmount, 2);
+            assert.equal((await request('/promotions', undefined, null)).status, 401);
+            assert.equal((await request('/guest', { ...payload, expectedAmount: 22 }, null)).status, 409);
             assert.equal(await orderModel.countDocuments(), 0);
             assert.equal((await Promotion.findById(promo._id)).usedCount, 0);
-            const placed = await request('/guest', { ...payload, promotionCode: '', expectedAmount: 25 }, null);
+            const placed = await request('/guest', payload, null);
             assert.equal(placed.status, 201);
-            assert.equal(placed.data.order.amount, 25);
+            assert.equal(placed.data.order.amount, 23);
             assert.equal(placed.data.order.paymentMethod, 'COD');
-            assert.equal(placed.data.order.promotionCode, undefined);
+            assert.equal(placed.data.order.promotionCode, input.code);
+            assert.equal((await orderModel.findById(placed.data.order.orderId)).customerId, undefined);
+            assert.equal((await Promotion.findById(promo._id)).usedCount, 1);
+            await Promotion.updateOne({ _id: promo._id }, { active: false });
+            const retry = await request('/guest', payload, null);
+            assert.equal(retry.status, 200);
+            assert.equal(retry.data.order.orderCode, placed.data.order.orderCode);
+            assert.equal((await Promotion.findById(promo._id)).usedCount, 1);
+            assert.equal((await advance({ _id: placed.data.order.orderId }, 'CONFIRMED')).status, 200);
+            const invoice = await invoiceModel.findOne({ orderId: placed.data.order.orderId });
+            assert.equal(invoice.promotionCode, input.code);
+            assert.equal(invoice.discountAmount, 2);
+            assert.equal(invoice.amount, 23);
+        });
+        test('guest vouchers share the last use atomically and cancellation restores voucher and stock once', async () => {
+            const promo = (await request('/promotions', { ...promoInput(), type: 'fixed', value: 5 }, 'admin')).data.data;
+            const product = await promoProduct();
+            await productModel.updateOne({ _id: product._id }, { stock: 5 });
+            const payloads = [0, 1].map(() => ({ ...guestPayload([{ productId: product.id, quantity: 2, price: 10 }]),
+                promotionCode: promo.code, expectedAmount: 20 }));
+            const results = await Promise.all(payloads.map(body => request('/guest', body, null)));
+            assert.deepEqual(results.map(result => result.status).sort(), [201, 409]);
+            const winner = results.findIndex(result => result.status === 201);
+            assert.equal((await request('/guest', payloads[winner], null)).status, 200);
+            assert.equal(await orderModel.countDocuments(), 1);
+            assert.equal((await Promotion.findById(promo._id)).usedCount, 1);
+            assert.equal((await productModel.findById(product._id)).stock, 3);
+            const cancel = () => request('/guest/cancel', { orderCode: results[winner].data.order.orderCode,
+                trackingCode: payloads[winner].trackingCode }, null);
+            assert.ok((await Promise.all([cancel(), cancel()])).every(result => result.status === 200));
+            assert.equal((await Promotion.findById(promo._id)).usedCount, 0);
+            assert.equal((await productModel.findById(product._id)).stock, 5);
+            assert.equal((await request('/guest', payloads[1 - winner], null)).status, 201);
+            assert.equal((await Promotion.findById(promo._id)).usedCount, 1);
+        });
+        test('guest voucher checkout still checks expiry, active status and minimum food value', async () => {
+            const input = { ...promoInput(), minimum: 15 };
+            const promo = (await request('/promotions', input, 'admin')).data.data;
+            const product = await promoProduct();
+            const body = { ...guestPayload([{ productId: product.id, quantity: 1, price: 10 }]),
+                promotionCode: promo.code, expectedAmount: 13 };
+            assert.equal((await request('/quote', body, null)).status, 409);
+            assert.equal((await request('/guest', body, null)).status, 409);
+            body.items[0].quantity = 2; body.expectedAmount = 23;
+            await Promotion.updateOne({ _id: promo._id }, { endsAt: new Date(Date.now() - 1000) });
+            assert.equal((await request('/quote', body, null)).status, 409);
+            assert.equal((await request('/guest', body, null)).status, 409);
+            await Promotion.updateOne({ _id: promo._id }, { endsAt: new Date(input.endsAt), active: false });
+            assert.equal((await request('/guest', body, null)).status, 409);
+            assert.equal(await orderModel.countDocuments(), 0);
+            assert.equal((await Promotion.findById(promo._id)).usedCount, 0);
+        });
+        test('guest vouchers apply after automatic product discounts and failed totals roll both usages back', async () => {
+            const product = await promoProduct();
+            await initializeCategories();
+            const automatic = (await request('/promotions', autoInput(), 'admin')).data.data;
+            const voucher = (await request('/promotions', { ...promoInput(), value: 10, minimum: 0,
+                maximumDiscount: null, usageLimit: 10 }, 'admin')).data.data;
+            const body = { ...guestPayload([{ productId: product.id, quantity: 2, price: 8 }]),
+                promotionCode: voucher.code, expectedAmount: 19.4 };
+            assert.equal((await request('/quote', body, null)).data.data.amount, 19.4);
+            assert.equal((await request('/guest', { ...body, expectedAmount: 19 }, null)).status, 409);
+            assert.equal(await Promotion.countDocuments({ usedCount: { $gt: 0 } }), 0);
+            const placed = await request('/guest', body, null);
+            assert.equal(placed.status, 201);
+            assert.equal(placed.data.order.items[0].price, 8);
+            assert.equal(placed.data.order.items[0].originalPrice, 10);
+            assert.equal(placed.data.order.discountAmount, 1.6);
+            assert.equal((await Promotion.findById(automatic._id)).usedCount, 1);
+            assert.equal((await Promotion.findById(voucher._id)).usedCount, 1);
         });
         test('member promotion quote, concurrent checkout, cancellation and invoice agree', async () => {
             const input = promoInput();
