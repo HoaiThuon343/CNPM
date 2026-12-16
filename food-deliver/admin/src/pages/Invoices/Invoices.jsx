@@ -714,6 +714,9 @@ const Invoices = ({ url, user }) => {
                                                 <dt>Giảm giá{selected.promotionCode ? ` (${selected.promotionCode})` : ''}</dt>
                                                 <dd>−{formatMoney(selected.discountAmount)}</dd>
                                             </div>
+                                            {selected.productDiscountAmount > 0 && <div><dt>Trong đó: giảm sản phẩm</dt><dd>−{formatMoney(selected.productDiscountAmount)}</dd></div>}
+                                            {selected.invoiceDiscountAmount > 0 && <div><dt>Trong đó: giảm hóa đơn ({selected.invoicePromotionCode})</dt><dd>−{formatMoney(selected.invoiceDiscountAmount)}</dd></div>}
+                                            {selected.voucherDiscountAmount > 0 && <div><dt>Trong đó: voucher ({selected.promotionCode})</dt><dd>−{formatMoney(selected.voucherDiscountAmount)}</dd></div>}
                                             <div className="invoice-grand-total">
                                                 <dt>Phải thanh toán</dt>
                                                 <dd>{formatMoney(selected.amount)}</dd>

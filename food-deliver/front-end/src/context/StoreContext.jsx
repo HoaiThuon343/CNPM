@@ -320,6 +320,7 @@ const StoreContextProvider = (props) => {
 
         // Products
         product_list,
+        promotions,
         loadingProductList,
         fetchProductList,
 

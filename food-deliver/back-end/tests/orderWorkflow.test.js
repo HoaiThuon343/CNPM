@@ -1140,6 +1140,150 @@ describe(
             maximumDiscount: null, usageLimit: null, target: 'categories', categories: ['drinks'], ...extra });
         const guestPayload = items => ({ address: { name: 'Guest', phone: '0901234567', address: 'Address' },
             items, requestId: randomUUID(), trackingCode: createHash('sha256').update(randomUUID()).digest('hex') });
+        const campaignInput = (extra = {}) => ({ ...promoInput(), mode: 'campaign', code: 'CAMPAIGN26', usageLimit: null,
+            products: [{ type: 'percent', value: 20, minimum: 0, maximumDiscount: null, target: 'categories', categories: ['drinks'], productIds: [] }],
+            invoices: [{ type: 'fixed', value: 5, minimum: 40 }],
+            vouchers: [{ code: 'YEAR10', type: 'percent', value: 10, minimum: 0, usageLimit: 100 }], ...extra });
+        test('one campaign validates three groups and voucher codes share a global namespace', async () => {
+            await promoProduct(); await initializeCategories();
+            const invalid = [
+                { products: [], invoices: [], vouchers: [] }, { invoices: [{ type: 'percent', value: 101 }] },
+                { products: [{ type: 'fixed', value: 1, target: 'products', productIds: ['invalid'] }] },
+                { vouchers: [{ code: 'BAD CODE', type: 'fixed', value: 1 }] },
+                { vouchers: [{ code: 'DUP', type: 'fixed', value: 1 }, { code: 'dup', type: 'fixed', value: 1 }] },
+            ];
+            for (const extra of invalid) assert.equal((await request('/promotions', campaignInput(extra), 'admin')).status, 400);
+            const created = await request('/promotions', campaignInput(), 'admin');
+            assert.equal(created.status, 200);
+            assert.equal(created.data.data.products.length, 1); assert.equal(created.data.data.invoices.length, 1);
+            assert.equal(created.data.data.vouchers[0].usedCount, 0);
+            assert.equal((await request('/promotions', { ...promoInput(), code: 'YEAR10' }, 'admin')).status, 409);
+            assert.equal((await request('/promotions', campaignInput({ code: 'OTHER' }), 'admin')).status, 409);
+            const quote = await request('/quote', { items: [{ productId: (await productModel.findOne()).id, quantity: 1 }], promotionCode: 'CAMPAIGN26' }, null);
+            assert.equal(quote.status, 409);
+            const visible = (await request('/promotions/available', undefined, null)).data.data;
+            assert.equal(visible.length, 1); assert.equal(visible[0].vouchers[0].code, 'YEAR10');
+        });
+        test('campaign checkout applies product then invoice then voucher discounts and counts the parent once', async () => {
+            const product = await productModel.create({ name: 'Drink', price: 20, description: 'Test', image: 'test.png', category: 'Drinks', stock: 10 });
+            const other = await productModel.create({ name: 'Cake', price: 30, description: 'Test', image: 'test.png', category: 'Bakery', stock: 10 });
+            await initializeCategories();
+            const promo = (await request('/promotions', campaignInput(), 'admin')).data.data;
+            const items = [{ productId: product.id, quantity: 1, price: 16 }, { productId: other.id, quantity: 1, price: 30 }];
+            const quoted = await request('/quote', { items, promotionCode: 'YEAR10' }, null);
+            assert.equal(quoted.status, 200);
+            assert.equal(quoted.data.data.subtotal, 46); assert.equal(quoted.data.data.productDiscountAmount, 4);
+            assert.equal(quoted.data.data.invoiceDiscountAmount, 5); assert.equal(quoted.data.data.voucherDiscountAmount, 4.1);
+            assert.equal(quoted.data.data.amount, 41.9); assert.equal((await Promotion.findById(promo._id)).usedCount, 0);
+            const payload = { ...guestPayload(items), promotionCode: 'YEAR10', expectedAmount: 41.9 };
+            const placed = await request('/guest', payload, null); assert.equal(placed.status, 201);
+            const order = await orderModel.findById(placed.data.order.orderId);
+            assert.equal(order.campaignIds.length, 1); assert.equal(order.invoicePromotionCode, 'CAMPAIGN26');
+            let saved = await Promotion.findById(promo._id); assert.equal(saved.usedCount, 1); assert.equal(saved.vouchers[0].usedCount, 1);
+            assert.equal((await request('/guest', payload, null)).status, 200);
+            const history = await request('/promotions/' + promo._id + '/history', undefined, 'admin');
+            assert.equal(history.data.data.orders[0].discountAmount, 13.1);
+            const cancel = { orderCode: order.orderCode, trackingCode: payload.trackingCode };
+            assert.equal((await request('/guest/cancel', cancel, null)).status, 200);
+            assert.equal((await request('/guest/cancel', cancel, null)).status, 200);
+            saved = await Promotion.findById(promo._id); assert.equal(saved.usedCount, 0); assert.equal(saved.vouchers[0].usedCount, 0);
+            assert.equal((await productModel.findById(product._id)).stock, 10); assert.equal((await productModel.findById(other._id)).stock, 10);
+        });
+        test('campaign snapshots keep all discounts on one invoice and lock used rule changes', async () => {
+            const product = await promoProduct(); await initializeCategories();
+            const input = campaignInput({ invoices: [{ type: 'fixed', value: 1, minimum: 0 }], vouchers: [{ code: 'YEAR10', type: 'percent', value: 10, minimum: 0, usageLimit: 10 }] });
+            const promo = (await request('/promotions', input, 'admin')).data.data;
+            const payload = { ...guestPayload([{ productId: product.id, quantity: 1, price: 8 }]), promotionCode: 'YEAR10', expectedAmount: 11.3 };
+            const placed = await request('/guest', payload, null); assert.equal(placed.status, 201);
+            const order = await orderModel.findById(placed.data.order.orderId);
+            assert.equal((await advance(order, 'CONFIRMED')).status, 200);
+            assert.equal((await advance(order, 'CONFIRMED')).status, 409);
+            const invoice = await invoiceModel.findOne({ orderId: order._id });
+            assert.equal(invoice.subtotal, 10); assert.equal(invoice.discountAmount, 3.7); assert.equal(invoice.amount, 11.3);
+            assert.equal(invoice.productDiscountAmount, 2); assert.equal(invoice.invoiceDiscountAmount, 1); assert.equal(invoice.voucherDiscountAmount, 0.7);
+            const path = '/promotions/' + promo._id;
+            assert.equal((await request(path, { ...input, products: [{ ...input.products[0], value: 30 }] }, 'admin', 'PUT')).status, 400);
+            const renamed = await request(path, { ...input, name: 'Renamed' }, 'admin', 'PUT'); assert.equal(renamed.status, 200, JSON.stringify(renamed.data));
+            await request(path + '/status', { active: false }, 'admin', 'PATCH');
+            assert.equal((await invoiceModel.findById(invoice._id)).amount, 11.3);
+            assert.equal((await advance(order, 'PREPARING')).status, 200);
+            assert.equal((await request('/assign', { orderId: order._id, staffId: accounts.courier._id })).status, 200);
+            assert.equal((await advance(order, 'DELIVERING', 'courier')).status, 200);
+            assert.equal((await request('/payment', { orderId: order._id, amountReceived: 15, completeDelivery: true }, 'courier')).status, 400);
+            assert.equal((await request('/payment', { orderId: order._id, amountReceived: 11.3, completeDelivery: true }, 'courier')).status, 200);
+            assert.equal((await invoiceModel.findById(invoice._id)).paidAmount, 11.3);
+            assert.equal((await orderModel.findById(order._id)).status, 'COMPLETED');
+        });
+        test('campaign and voucher quotas are atomic, bad totals roll back and retries do not take extra uses', async () => {
+            const product = await promoProduct(); await initializeCategories();
+            const promo = (await request('/promotions', campaignInput({ usageLimit: 1, invoices: [{ type: 'fixed', value: 1, minimum: 0 }] }), 'admin')).data.data;
+            const payload = () => ({ ...guestPayload([{ productId: product.id, quantity: 1, price: 8 }]), promotionCode: 'YEAR10', expectedAmount: 11.3 });
+            assert.equal((await request('/guest', { ...payload(), expectedAmount: 99 }, null)).status, 409);
+            assert.equal((await Promotion.findById(promo._id)).usedCount, 0);
+            const attempts = [payload(), payload()];
+            const results = await Promise.all(attempts.map(body => request('/guest', body, null)));
+            assert.deepEqual(results.map(result => result.status).sort(), [201, 409]);
+            assert.equal((await Promotion.findById(promo._id)).usedCount, 1);
+            assert.equal((await Promotion.findById(promo._id)).vouchers[0].usedCount, 1);
+            assert.equal(await orderModel.countDocuments(), 1);
+        });
+        test('a campaign voucher has its own quota and cannot reduce delivery fees', async () => {
+            const product = await promoProduct(); await initializeCategories();
+            const promo = (await request('/promotions', campaignInput({ invoices: [],
+                vouchers: [{ code: 'YEAR10', type: 'fixed', value: 100, minimum: 0, usageLimit: 1 }] }), 'admin')).data.data;
+            const payload = () => ({ ...guestPayload([{ productId: product.id, quantity: 1, price: 8 }]), promotionCode: 'YEAR10', expectedAmount: 5 });
+            const attempts = await Promise.all([request('/guest', payload(), null), request('/guest', payload(), null)]);
+            assert.deepEqual(attempts.map(result => result.status).sort(), [201, 409]);
+            const saved = await Promotion.findById(promo._id);
+            assert.equal(saved.usedCount, 1); assert.equal(saved.vouchers[0].usedCount, 1);
+            const withoutCode = await request('/guest', { ...guestPayload([{ productId: product.id, quantity: 1, price: 8 }]), expectedAmount: 13 }, null);
+            assert.equal(withoutCode.status, 201); assert.equal((await Promotion.findById(promo._id)).usedCount, 2);
+        });
+        test('member checkout uses the same three campaign discounts and keeps its saved cart on failure', async () => {
+            const product = await promoProduct(); await initializeCategories();
+            const promo = (await request('/promotions', campaignInput({ invoices: [{ type: 'fixed', value: 1, minimum: 0 }] }), 'admin')).data.data;
+            const customer = await Customer.findOneAndUpdate({ userId: accounts.customer._id },
+                { $setOnInsert: { userId: accounts.customer._id } }, { new: true, upsert: true });
+            const cart = await Cart.create({ customerId: customer._id });
+            await CartDetail.create({ cartId: cart._id, productId: product._id, quantity: 1 });
+            const payload = { address: { name: 'Member', phone: '0901234567', address: 'Address' }, promotionCode: 'YEAR10', expectedAmount: 99 };
+            assert.equal((await request('/place', payload, 'customer')).status, 409);
+            assert.equal(await CartDetail.countDocuments({ cartId: cart._id }), 1);
+            assert.equal((await Promotion.findById(promo._id)).usedCount, 0);
+            const placed = await request('/place', { ...payload, expectedAmount: 11.3 }, 'customer');
+            assert.equal(placed.status, 201);
+            const order = await orderModel.findById(placed.data.orderId);
+            assert.equal(order.productDiscountAmount, 2); assert.equal(order.invoiceDiscountAmount, 1); assert.equal(order.voucherDiscountAmount, 0.7);
+            assert.equal(order.campaignIds.length, 1); assert.equal(await CartDetail.countDocuments({ cartId: cart._id }), 0);
+            await Cart.deleteOne({ _id: cart._id }); await Customer.deleteOne({ _id: customer._id });
+        });
+        test('invoice-only campaigns apply without a voucher and pick the best eligible threshold', async () => {
+            const product = await promoProduct(); await initializeCategories();
+            const promo = (await request('/promotions', campaignInput({ products: [], vouchers: [], invoices: [
+                { type: 'percent', value: 10, minimum: 10 }, { type: 'fixed', value: 3, minimum: 20 },
+            ] }), 'admin')).data.data;
+            const payload = { ...guestPayload([{ productId: product.id, quantity: 2, price: 10 }]), expectedAmount: 22 };
+            const quote = await request('/quote', { items: payload.items }, null); assert.equal(quote.status, 200);
+            assert.equal(quote.data.data.invoiceDiscountAmount, 3); assert.equal(quote.data.data.amount, 22);
+            const placed = await request('/guest', payload, null); assert.equal(placed.status, 201);
+            const order = await orderModel.findById(placed.data.order.orderId);
+            assert.equal(order.promotionCode, undefined); assert.equal(order.campaignIds.length, 1);
+            assert.equal((await Promotion.findById(promo._id)).usedCount, 1);
+            assert.equal((await request('/guest/cancel', { orderCode: order.orderCode, trackingCode: payload.trackingCode }, null)).status, 200);
+            assert.equal((await Promotion.findById(promo._id)).usedCount, 0);
+        });
+        test('campaign category targets follow category renames and do not stack duplicate product rules', async () => {
+            const product = await promoProduct(); await initializeCategories();
+            const input = campaignInput({ invoices: [], vouchers: [] });
+            input.products.push({ ...input.products[0], type: 'fixed', value: 1 });
+            const promo = (await request('/promotions', input, 'admin')).data.data;
+            const category = await categoryModel.findOne({ key: 'drinks' });
+            assert.equal((await request('/product/categories/' + category.id,
+                { code: category.code, name: 'Coffee', description: '', status: 'active' }, 'admin', 'PUT')).status, 200);
+            assert.deepEqual((await Promotion.findById(promo._id)).products[0].categories, ['coffee']);
+            const result = await request('/guest', { ...guestPayload([{ productId: product.id, quantity: 1, price: 8 }]), expectedAmount: 13 }, null);
+            assert.equal(result.status, 201); assert.equal((await Promotion.findById(promo._id)).usedCount, 1);
+        });
         test('automatic programs have validated targets and cannot be entered as voucher codes', async () => {
             const product = await promoProduct();
             await initializeCategories();

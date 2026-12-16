@@ -91,6 +91,10 @@ const updateCategory = handle(async ({ params, body = {} }) => {
             { mode: 'automatic', target: 'categories', categories: category.key },
             { $set: { 'categories.$[key]': values.key }, $inc: { __v: 1 } },
             { arrayFilters: [{ key: category.key }], session });
+        if (category.key !== values.key) await Promotion.updateMany(
+            { mode: 'campaign', 'products.categories': category.key },
+            { $set: { 'products.$[rule].categories.$[key]': values.key }, $inc: { __v: 1 } },
+            { arrayFilters: [{ 'rule.target': 'categories' }, { key: category.key }], session });
         Object.assign(category, values);
         await category.save({ session });
         return category;
@@ -105,6 +109,8 @@ const removeCategory = handle(async ({ params }) => mongoose.connection.transact
     }
     await Promotion.updateMany({ mode: 'automatic', categories: category.key },
         { $pull: { categories: category.key }, $inc: { __v: 1 } }, { session });
+    await Promotion.updateMany({ mode: 'campaign', 'products.categories': category.key },
+        { $pull: { 'products.$[].categories': category.key }, $inc: { __v: 1 } }, { session });
     await categoryModel.deleteOne({ _id: category._id }, { session });
     return { message: "Đã xóa danh mục." };
 }));

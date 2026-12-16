@@ -40,6 +40,7 @@ await categoryModel.init()
 await productModel.init()
 await initializeCategories()
 await Promise.all([Ingredient.init(), Supplier.init(), Purchase.init(), Promotion.init()])
+await Promotion.initializeRedemptionCodes()
 await Purchase.initializeCodeCounter()
 await Purchase.upgradeLegacyCodes()
 

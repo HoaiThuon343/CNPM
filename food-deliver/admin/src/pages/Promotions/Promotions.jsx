@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import axios from 'axios'
 import { createPortal } from 'react-dom'
 import PromotionDetails from './PromotionDetails'
+import CampaignForm from './CampaignForm'
 import { toast } from 'react-toastify'
 import { formatMoney } from '../../../../shared/money.js'
 import './Promotions.css'
@@ -10,7 +11,8 @@ const dateDisplay = new Intl.DateTimeFormat('vi-VN', {
     dateStyle: 'short', timeStyle: 'short', timeZone: 'Asia/Ho_Chi_Minh',
 })
 const toVietnamInput = (value) => value ? new Date(Date.parse(value) + 7 * 3600000).toISOString().slice(0, 16) : ''
-const promotionValue = item => item.type === 'price' ? `Đồng giá ${formatMoney(item.value)}` : item.type === 'percent' ? `${item.value}%` : formatMoney(item.value)
+const promotionValue = item => item.mode === 'campaign' ? `${[item.products, item.invoices, item.vouchers].filter(rows => rows?.length).length} hình thức`
+    : item.type === 'price' ? `Đồng giá ${formatMoney(item.value)}` : item.type === 'percent' ? `${item.value}%` : formatMoney(item.value)
 const usageText = item => `${item.usedCount || 0}/${item.usageLimit == null ? 'Không giới hạn' : item.usageLimit}`
 const errorMessage = (error) => error.response?.data?.message || 'Không kết nối được máy chủ. Vui lòng thử lại.'
 
@@ -269,23 +271,13 @@ export default function Promotions({ url }) {
                 <h1>Ưu đãi và mã giảm giá</h1>
                 <div className="toolbar">
                     <button className="button button-light" disabled={loading || busy} onClick={() => { changeHistory(''); list() }}>Làm mới</button>
-                    <button className="button" disabled={busy} onClick={() => { setError(''); setForm({ mode: 'choose' }) }}>Tạo chương trình</button>
+                    <button className="button" disabled={busy} onClick={() => { setError(''); setForm({ mode: 'campaign' }) }}>Tạo chương trình</button>
                 </div>
             </div>
             {error && <p className="form-error" role="alert">{error}</p>}
-            {form?.mode === 'choose' && <div className="modal-backdrop"><section className="modal" role="dialog" aria-modal="true" aria-labelledby="promotion-choice-title">
-                <div className="panel-heading"><h2 id="promotion-choice-title">Tạo khuyến mãi</h2>
-                    <button className="button button-light" onClick={() => setForm(null)}>Đóng</button></div>
-                <div className="panel-body promotion-choices">
-                    <button onClick={() => setForm({ mode: 'voucher' })}>
-                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true"><path d="M3 4h18v5a3 3 0 0 0 0 6v5H3v-5a3 3 0 0 0 0-6V4ZM8 8h8v8H8Z" /></svg>
-                        <strong>Tạo mã khuyến mãi</strong><span>Khách đăng nhập nhập mã để được giảm giá đơn hàng.</span></button>
-                    <button onClick={() => setForm({ mode: 'automatic' })}>
-                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true"><path d="M3 8h18v4H3ZM5 12v9h14v-9M12 8v13M12 8H8a3 3 0 1 1 3-3l1 3Zm0 0h4a3 3 0 1 0-3-3l-1 3Z" /></svg>
-                        <strong>Tạo chương trình khuyến mãi</strong><span>Tự động giảm giá các sản phẩm hoặc danh mục được chọn.</span></button>
-                </div>
-            </section></div>}
-            {form && form.mode !== 'choose' && <PromotionForm key={form._id || form.mode} item={form} url={url} busy={busy}
+            {form?.mode === 'campaign' && <CampaignForm key={form._id || 'new-campaign'} item={form} url={url} busy={busy}
+                onClose={() => setForm(null)} onSave={values => save(form._id ? 'put' : 'post', form._id ? `/${form._id}` : '', values, true)} />}
+            {form && form.mode !== 'campaign' && <PromotionForm key={form._id || form.mode} item={form} url={url} busy={busy}
                 onClose={() => setForm(null)}
                 onSave={(values) => save(form._id ? 'put' : 'post', form._id ? `/${form._id}` : '', values, true)} />}
             <div className={`promotion-layout${compact ? ' promotion-layout--expanded' : ''}`}>
@@ -315,8 +307,8 @@ export default function Promotions({ url }) {
                                             <td data-label="Chương trình"><div className="promotion-program">
                                                 <strong className="promotion-code">{item.code}</strong>
                                                 <span className="promotion-name">{item.name}</span>
-                                                <small>{item.mode === 'automatic' ? 'Giảm giá sản phẩm tự động' :
-                                                    item.type === 'fixed' ? 'Khuyến mãi theo hóa đơn' : 'Mã khuyến mãi'}</small>
+                                                <small>{item.mode === 'campaign' ? [['products', 'Sản phẩm'], ['invoices', 'Hóa đơn'], ['vouchers', 'Voucher']].filter(([key]) => item[key]?.length).map(([, label]) => label).join(' · ') :
+                                                    item.mode === 'automatic' ? 'Giảm giá sản phẩm tự động' : 'Mã khuyến mãi'}</small>
                                             </div></td>
                                             <td data-label={compact ? 'Ưu đãi' : 'Giá trị giảm'} className="promotion-discount"><strong>{promotionValue(item)}</strong>
                                                 {compact && <small className="promotion-compact-usage">{usageText(item)} lượt</small>}</td>

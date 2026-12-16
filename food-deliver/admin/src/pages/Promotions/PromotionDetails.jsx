@@ -13,8 +13,8 @@ const sections = [
 
 export default function PromotionDetails({ promotion, discount, url, token, onClose }) {
     const [result, setResult] = useState(null)
-    const automatic = promotion.mode === 'automatic'
-    const invoiceDiscount = !automatic && promotion.type === 'fixed'
+    const campaign = promotion.mode === 'campaign'
+    const automatic = promotion.mode === 'automatic' || (campaign && promotion.products?.length > 0)
     useEffect(() => {
         if (!automatic) return
         const controller = new AbortController()
@@ -31,14 +31,19 @@ export default function PromotionDetails({ promotion, discount, url, token, onCl
 
     const current = result?.promotion === promotion ? result : null
     const loading = automatic && !current
-    const products = automatic && current?.products ? current.products.filter(product => promotion.target === 'products'
-        ? promotion.productIds?.includes(product._id)
-        : promotion.target === 'categories' && promotion.categories?.includes(product.category?.trim().toLocaleLowerCase('vi'))) : []
+    const value = rule => rule.type === 'price' ? `Đồng giá ${formatMoney(rule.value)}` : rule.type === 'percent' ? `${rule.value}%` : formatMoney(rule.value)
+    const productRules = campaign ? promotion.products || [] : promotion.mode === 'automatic' ? [promotion] : []
+    const products = productRules.flatMap((rule, index) => (current?.products || []).filter(product => rule.target === 'products'
+        ? rule.productIds?.includes(product._id)
+        : rule.target === 'categories' && rule.categories?.includes(product.category?.trim().toLocaleLowerCase('vi')))
+        .map(product => ({ id: `${index}-${product._id}`, name: product.name, code: product.code, discount: value(rule) })))
     const rows = {
-        products: products.map(product => ({ id: product._id, name: product.name, code: product.code })),
-        invoices: invoiceDiscount ? [{ id: promotion._id, name: promotion.minimum > 0 ? `Từ ${formatMoney(promotion.minimum)}` : 'Không yêu cầu',
-            title: 'Điều kiện tính trên tiền món, chưa gồm phí giao hàng.' }] : [],
-        vouchers: automatic || invoiceDiscount ? [] : [{ id: promotion._id, name: promotion.code }],
+        products,
+        invoices: (campaign ? promotion.invoices || [] : []).map((rule, index) => ({ id: index,
+            name: rule.minimum > 0 ? `Từ ${formatMoney(rule.minimum)}` : 'Không yêu cầu',
+            title: 'Tính trên tiền món sau giảm sản phẩm, chưa gồm phí giao hàng.', discount: value(rule) })),
+        vouchers: (campaign ? promotion.vouchers || [] : promotion.mode !== 'automatic' ? [promotion] : [])
+            .map(rule => ({ id: rule._id || rule.code, name: rule.code, discount: value(rule) })),
     }
     return <>
         <div className="promotion-details-heading">
@@ -60,7 +65,7 @@ export default function PromotionDetails({ promotion, discount, url, token, onCl
                     <tbody>{!pending && !error && rows[section.key].map(row => <tr key={row.id}>
                         <td><strong title={row.title} className={section.key === 'vouchers' ? 'promotion-code' : 'promotion-product-name'}>{row.name}</strong>
                             {row.code && <small className="promotion-product-code" title={row.code}>{row.code}</small>}</td>
-                        <td className="promotion-discount"><strong>{discount}</strong></td>
+                        <td className="promotion-discount"><strong>{row.discount || discount}</strong></td>
                     </tr>)}</tbody>
                 </table>
                 {pending ? <p className="promotion-substate" role="status">Đang tải dữ liệu…</p> : error ?

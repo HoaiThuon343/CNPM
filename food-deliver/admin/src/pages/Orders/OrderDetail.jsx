@@ -118,10 +118,11 @@ const OrderDetail = ({ order, url, user, statusNames, onUpdated, onRefresh }) =>
                                 <dt>Phí giao hàng</dt>
                                 <dd>{formatMoney(order.deliveryFee)}</dd>
                             </div>
+                            {order.invoiceDiscountAmount > 0 && <div><dt>Giảm theo hóa đơn ({order.invoicePromotionCode})</dt><dd>−{formatMoney(order.invoiceDiscountAmount)}</dd></div>}
                             {order.promotionCode && (
                                 <div>
                                     <dt>Giảm giá ({order.promotionCode})</dt>
-                                    <dd>−{formatMoney(order.discountAmount)}</dd>
+                                    <dd>−{formatMoney(order.voucherDiscountAmount ?? order.discountAmount)}</dd>
                                 </div>
                             )}
                             <div className="order-grand-total">

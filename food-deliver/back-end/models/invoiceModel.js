@@ -1,5 +1,5 @@
 import mongoose from 'mongoose';
-import { orderItemSchema, deliveryAddressSchema } from './orderModel.js';
+import { orderItemSchema, deliveryAddressSchema, promotionFields } from './orderModel.js';
 
 const invoiceSchema = new mongoose.Schema(
     {
@@ -20,6 +20,7 @@ const invoiceSchema = new mongoose.Schema(
         totalBeforeDiscount: { type: Number, min: 0 },
         discountAmount: { type: Number, min: 0, default: 0 },
         promotionCode: String,
+        ...promotionFields,
         amount: { type: Number, required: true, min: 0 },
         currency: { type: String, enum: ['USD'], default: 'USD' },
         paymentMethod: { type: String, enum: ['COD'], default: 'COD' },

@@ -44,6 +44,13 @@ const deliveryAddressSchema = new mongoose.Schema(
     { _id: false },
 );
 
+export const promotionFields = {
+    productDiscountAmount: Number, invoiceDiscountAmount: Number, voucherDiscountAmount: Number,
+    invoicePromotionId: { type: mongoose.Schema.Types.ObjectId, ref: 'Promotion' },
+    invoicePromotionCode: String, voucherRuleId: mongoose.Schema.Types.ObjectId,
+    campaignIds: { type: [{ type: mongoose.Schema.Types.ObjectId, ref: 'Promotion' }], default: undefined },
+};
+
 const orderSchema = new mongoose.Schema(
     {
         orderCode: { type: String, unique: true, sparse: true },
@@ -67,6 +74,7 @@ const orderSchema = new mongoose.Schema(
         promotionId: { type: mongoose.Schema.Types.ObjectId, ref: "Promotion", index: true },
         promotionCode: String,
         discountAmount: { type: Number, min: 0 },
+        ...promotionFields,
         subtotal: {
             type: Number,
             required: true,

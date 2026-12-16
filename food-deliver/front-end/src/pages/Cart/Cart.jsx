@@ -1,4 +1,5 @@
 import { formatMoney as formatPrice, toCents } from '../../../../shared/money.js'
+import { invoicePromotion } from '../../../../shared/productPromotions.js'
 
 import { useContext } from 'react'
 import './Cart.css'
@@ -13,7 +14,8 @@ const Cart = () => {
         loadingProductList,
         loadingCart,
         url,
-        deliveryCharge
+        deliveryCharge,
+        promotions
     } = useContext(StoreContext)
 
     const navigate = useNavigate()
@@ -25,7 +27,8 @@ const Cart = () => {
     const subtotal = getTotalCartAmount()
 
     const deliveryFee = cartProducts.length > 0 ? deliveryCharge : 0
-    const total = (toCents(subtotal) + toCents(deliveryFee)) / 100
+    const discount = invoicePromotion(promotions || [], toCents(subtotal)).discountAmount
+    const total = (toCents(subtotal) + toCents(deliveryFee) - toCents(discount)) / 100
 
     if (loadingProductList || loadingCart) {
         return <p className="cart-loading">Loading cart...</p>
@@ -91,6 +94,7 @@ const Cart = () => {
 
                         <hr />
 
+                        {discount > 0 && <div className="cart-total-details"><p>Order discount</p><p>−{formatPrice(discount)}</p></div>}
                         <div className="cart-total-details">
                             <b>Total</b>
                             <b>{formatPrice(total)}</b>

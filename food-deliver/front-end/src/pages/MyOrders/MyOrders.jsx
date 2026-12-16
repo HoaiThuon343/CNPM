@@ -187,7 +187,8 @@ const MyOrders = () => {
                 <div>
                     <small>Food subtotal {formatMoney(order.subtotal)} · Delivery fee {formatMoney(order.deliveryFee)}</small>
                     <strong>{formatMoney(order.amount)}</strong>
-                    {order.promotionCode && <small>Promo code {order.promotionCode}: −{formatMoney(order.discountAmount)}</small>}
+                    {order.invoiceDiscountAmount > 0 && <small>Order discount: −{formatMoney(order.invoiceDiscountAmount)}</small>}
+                    {order.promotionCode && <small>Promo code {order.promotionCode}: −{formatMoney(order.voucherDiscountAmount ?? order.discountAmount)}</small>}
                     <small>Payment COD · {dateText(order.date)}</small>
                     <small>
                         {order.paymentStatus === 'PAID' ? 'COD paid' : 'COD unpaid'}

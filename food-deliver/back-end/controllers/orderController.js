@@ -11,7 +11,8 @@ import customerModel from "../models/customerModel.js";
 import cartModel from "../models/cartModel.js";
 import cartDetailModel from "../models/cartDetailModel.js";
 import { toCents } from "../../shared/money.js";
-import { pricePromotion, promotionCode, releasePromotion, priceProductPromotions } from "./promotionController.js";
+import { pricePromotion, promotionCode, releasePromotion, priceProductPromotions,
+    priceInvoicePromotion, reserveCampaigns, releaseCampaign } from "./promotionController.js";
 
 const DELIVERY_CHARGE = 5;
 
@@ -84,12 +85,21 @@ const releaseStock = async (items, session) => {
     }
 };
 
-const priceOrder = async (subtotalCents, code, session) => {
-    const promotion = await pricePromotion(code, subtotalCents, session);
+const priceOrder = async (subtotalCents, code, session, items = []) => {
+    const invoice = await priceInvoicePromotion(subtotalCents, session);
+    const invoiceDiscount = toCents(invoice.discountAmount);
+    const promotion = await pricePromotion(code, subtotalCents - invoiceDiscount, session);
+    const voucherDiscount = toCents(promotion.discountAmount ?? 0);
+    const ids = [...new Set([...items.map(item => item.automaticPromotionId), invoice.promotionId, promotion.promotionId].filter(Boolean).map(String))];
+    const campaignIds = await reserveCampaigns(ids, promotion.voucherRuleId, session);
     const beforeDiscount = subtotalCents + toCents(DELIVERY_CHARGE);
     if (!Number.isSafeInteger(beforeDiscount)) throw createHttpError("Order amount is too large.");
-    const amount = (beforeDiscount - toCents(promotion.discountAmount ?? 0)) / 100;
-    return { ...promotion, subtotal: subtotalCents / 100, deliveryFee: DELIVERY_CHARGE, amount };
+    const amount = (beforeDiscount - invoiceDiscount - voucherDiscount) / 100;
+    return { ...promotion, subtotal: subtotalCents / 100, deliveryFee: DELIVERY_CHARGE, amount,
+        discountAmount: (invoiceDiscount + voucherDiscount) / 100,
+        productDiscountAmount: items.reduce((sum, item) => sum + (toCents(item.originalPrice ?? item.price) - toCents(item.price)) * item.quantity, 0) / 100,
+        invoiceDiscountAmount: invoice.discountAmount, voucherDiscountAmount: voucherDiscount / 100,
+        invoicePromotionId: invoice.promotionId, invoicePromotionCode: invoice.promotionCode, campaignIds };
 };
 
 const checkTotal = (amount, expectedAmount) => {
@@ -102,10 +112,10 @@ const quoteOrder = async (req, res) => {
     try {
         const { items, promotionCode: rawCode } = req.body || {};
         const code = promotionCode(rawCode);
-        if (!code || !validItems(items)) throw createHttpError("Nhập mã và kiểm tra giỏ hàng.");
-        const { subtotalCents } = await priceItems(items);
-        const { subtotal, deliveryFee, amount, discountAmount } = await priceOrder(subtotalCents, code);
-        res.json({ success: true, data: { code, subtotal, deliveryFee, amount, discountAmount } });
+        if (!validItems(items)) throw createHttpError("Kiểm tra giỏ hàng.");
+        const { subtotalCents, orderItems } = await priceItems(items);
+        const pricing = await priceOrder(subtotalCents, code, null, orderItems);
+        res.json({ success: true, data: { code, ...pricing } });
     } catch (error) {
         const status = error.status || (error instanceof RangeError ? 400 : 500);
         res.status(status).json({ success: false, message: status === 500 ? "Không kiểm tra được mã khuyến mãi." : error.message });
@@ -122,6 +132,9 @@ const orderView = (order) => ({
     deliveryFee: order.deliveryFee,
     amount: order.amount,
     ...(order.promotionCode && { promotionCode: order.promotionCode, discountAmount: order.discountAmount }),
+    productDiscountAmount: order.productDiscountAmount,
+    invoiceDiscountAmount: order.invoiceDiscountAmount, voucherDiscountAmount: order.voucherDiscountAmount,
+    invoicePromotionCode: order.invoicePromotionCode,
     status: order.status,
     paymentMethod: order.paymentMethod,
     paymentStatus: order.paymentStatus,
@@ -200,7 +213,7 @@ const guestOrder = async (req, res) => {
                 const previous = await existingOrder(session);
                 if (previous) return previous;
                 const { subtotalCents, orderItems } = await priceItems(requestedItems, true, session);
-                const pricing = await priceOrder(subtotalCents, code, session);
+                const pricing = await priceOrder(subtotalCents, code, session, orderItems);
                 checkTotal(pricing.amount, expectedAmount);
                 await reserveStock(orderItems, session);
                 const [created] = await orderModel.create([{
@@ -263,13 +276,15 @@ const cancelPendingOrder = async (order, actor) => {
             }
             throw createHttpError("This order has already been confirmed and cannot be cancelled.", 409);
         }
-        if (cancelled.promotionId) await releasePromotion(cancelled.promotionId, session);
+        const campaignIds = new Set((cancelled.campaignIds || []).map(String));
+        if (cancelled.promotionId && !campaignIds.has(String(cancelled.promotionId))) await releasePromotion(cancelled.promotionId, session);
         const automaticIds = [...new Set(cancelled.items.filter(item => item.automaticPromotionId).map(item => String(item.automaticPromotionId)))].sort();
-        for (const id of automaticIds) await releasePromotion(id, session);
+        for (const id of automaticIds) if (!campaignIds.has(id)) await releasePromotion(id, session);
+        for (const id of [...campaignIds].sort()) await releaseCampaign(id, cancelled.voucherRuleId, session);
         await releaseStock(cancelled.items, session);
         return cancelled;
     };
-    return order.promotionId || order.items.some(item => item.reservedQuantity || item.automaticPromotionId) ? mongoose.connection.transaction(cancel) : cancel();
+    return order.promotionId || order.campaignIds?.length || order.items.some(item => item.reservedQuantity || item.automaticPromotionId) ? mongoose.connection.transaction(cancel) : cancel();
 };
 
 const lookupGuestOrder = async (req, res) => {
@@ -426,7 +441,7 @@ const placeOrder = async (req, res) => {
                 subtotalCents += toCents(item.price) * item.quantity;
             }
             const code = promotionCode(req.body.promotionCode);
-            const pricing = await priceOrder(subtotalCents, code, session);
+            const pricing = await priceOrder(subtotalCents, code, session, orderItems);
             if (code || req.body.expectedAmount !== undefined) checkTotal(pricing.amount, req.body.expectedAmount);
             await reserveStock(orderItems, session);
 
@@ -639,6 +654,9 @@ const updateStatus = (req, res) =>
                 totalBeforeDiscount: (subtotal + toCents(order.deliveryFee)) / 100,
                 discountAmount: (subtotal + toCents(order.deliveryFee) - toCents(order.amount)) / 100,
                 promotionCode: order.promotionCode,
+                productDiscountAmount: order.productDiscountAmount, invoiceDiscountAmount: order.invoiceDiscountAmount,
+                voucherDiscountAmount: order.voucherDiscountAmount, invoicePromotionId: order.invoicePromotionId,
+                invoicePromotionCode: order.invoicePromotionCode, voucherRuleId: order.voucherRuleId, campaignIds: order.campaignIds,
                 amount: order.amount,
                 createdBy: req.user.id,
                 createdByName: req.user.name,

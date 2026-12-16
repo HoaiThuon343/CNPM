@@ -9,6 +9,7 @@ import { StoreContext } from '../../context/storeContext.js';
 import axios from 'axios';
 import { toast } from 'react-toastify';
 import { AddressFields } from '../Profile/Profile';
+import { invoicePromotion } from '../../../../shared/productPromotions.js';
 
 const PlaceOrder = () => {
     const {
@@ -23,6 +24,7 @@ const PlaceOrder = () => {
         product_list,
         clearGuestCart,
         fetchProductList,
+        promotions,
     } = useContext(StoreContext);
 
     const navigate = useNavigate();
@@ -106,9 +108,14 @@ const PlaceOrder = () => {
         : getTotalCartAmount();
     const deliveryFee = hasItems ? deliveryCharge : 0;
     const applied = guestPending?.promotionCode
-        ? { code: guestPending.promotionCode, discountAmount: guestPending.discountAmount }
+        ? { code: guestPending.promotionCode, discountAmount: guestPending.discountAmount,
+            invoiceDiscountAmount: guestPending.invoiceDiscountAmount, voucherDiscountAmount: guestPending.voucherDiscountAmount }
         : coupon?.subtotal === subtotal ? coupon : null;
-    const discount = applied?.discountAmount ?? 0;
+    const invoiceDiscount = guestPending ? guestPending.invoiceDiscountAmount || 0 :
+        applied?.invoiceDiscountAmount ?? invoicePromotion(promotions || [], toCents(subtotal)).discountAmount;
+    const voucherDiscount = guestPending ? guestPending.voucherDiscountAmount ?? guestPending.discountAmount ?? 0 :
+        applied?.voucherDiscountAmount ?? applied?.discountAmount ?? 0;
+    const discount = (toCents(invoiceDiscount) + toCents(voucherDiscount)) / 100;
     const total = guestPending?.expectedAmount ??
         (toCents(subtotal) + toCents(deliveryFee) - toCents(discount)) / 100;
     const cartLines = () => Object.entries(cartItems).map(([productId, quantity]) => ({ productId, quantity }));
@@ -239,7 +246,7 @@ const PlaceOrder = () => {
                     ).join('');
                     pending.current = {
                         ...orderData,
-                        ...(applied && { discountAmount: applied.discountAmount }),
+                        discountAmount: discount, invoiceDiscountAmount: invoiceDiscount, voucherDiscountAmount: voucherDiscount,
                         requestId: crypto.randomUUID(),
                         trackingCode,
                         items: cartLines().map(
@@ -452,10 +459,13 @@ const PlaceOrder = () => {
 
                             <hr />
 
+                            {invoiceDiscount > 0 && <div className="cart-total-details">
+                                <p>Order discount</p><p>−{formatPrice(invoiceDiscount)}</p>
+                            </div>}
                             {applied && (
                                 <div className="cart-total-details">
                                     <p>Discount ({applied.code})</p>
-                                    <p>−{formatPrice(discount)}</p>
+                                    <p>−{formatPrice(voucherDiscount)}</p>
                                 </div>
                             )}
                             <div className="cart-total-details">
