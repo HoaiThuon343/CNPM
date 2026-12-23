@@ -26,7 +26,7 @@ export default function User({ url, all = false }) {
         const timer = setTimeout(async () => {
             setLoading(true)
             try {
-                const { data } = await axios.get(`${url}/api/user/list`, {
+                const { data } = await axios.get(`${url}/api/user/${all ? 'list' : 'customers'}`, {
                     params: { search, status, role: all ? role : 'user', scope: all ? 'all' : '', page, limit: 20 },
                     headers: { Authorization: `Bearer ${token}` }, signal: controller.signal,
                 })
@@ -62,8 +62,8 @@ export default function User({ url, all = false }) {
             {error && <p className="form-error" role="alert">{error}</p>}
             <section className="panel">
                 <div className="panel-heading toolbar">
-                    <h2>{total} tài khoản</h2>
-                    <input aria-label="Tìm tài khoản" placeholder="Mã tài khoản, tên, email, số điện thoại…"
+                    <h2>{total} {all ? 'tài khoản' : 'khách hàng'}</h2>
+                    <input aria-label={all ? 'Tìm tài khoản' : 'Tìm khách hàng'} placeholder={all ? 'Mã tài khoản, tên, email, số điện thoại…' : 'Tên, số điện thoại, email, địa chỉ…'}
                         value={search} onChange={event => filter(setSearch, event.target.value)} />
                     {all && <select aria-label="Vai trò tài khoản" value={role} onChange={event => filter(setRole, event.target.value)}>
                         <option value="">Tất cả vai trò</option>
@@ -73,18 +73,20 @@ export default function User({ url, all = false }) {
                         <option value="">Tất cả trạng thái</option><option value="active">Hoạt động</option><option value="deactive">Đã khóa</option>
                     </select>
                 </div>
-                {loading ? <p className="empty-state">Đang tải…</p> : users.length === 0 ? <p className="empty-state">Không có tài khoản phù hợp.</p> :
-                    <div className="table-scroll"><table className="data-table">
-                        <thead><tr><th>Tài khoản</th><th>Định danh</th><th>Vai trò</th><th>Trạng thái</th><th>Ngày tạo</th><th>Cập nhật gần nhất</th><th>Chỉnh sửa</th></tr></thead>
+                {loading ? <p className="empty-state">Đang tải…</p> : users.length === 0 ? <p className="empty-state">Không có {all ? 'tài khoản' : 'khách hàng'} phù hợp.</p> :
+                    <div className={`table-scroll${all ? '' : ' customer-table'}`}><table className="data-table">
+                        <thead><tr>{(all ? ['Tài khoản', 'Định danh', 'Vai trò', 'Trạng thái', 'Ngày tạo', 'Cập nhật gần nhất', 'Chỉnh sửa'] :
+                            ['Khách hàng', 'Liên hệ', 'Loại khách', 'Số đơn', 'Đặt gần nhất', 'Chỉnh sửa']).map(label => <th key={label}>{label}</th>)}</tr></thead>
                         <tbody>{users.map(item => <tr key={item._id} onClick={() => setSelectedId(item._id)}>
-                            <td><button className="button-link" onClick={() => setSelectedId(item._id)}>{item.name}</button><br /><small>{item._id}</small></td>
-                            <td>{item.email}<br />{item.phone}</td>
-                            <td>{item.roleId?.name || roleNames[item.role]}</td>
-                            <td>{item.status === 'active' ? 'Hoạt động' : 'Đã khóa'}</td>
-                            <td>{dateText(item.createdAt)}</td><td>{dateText(item.updatedAt)}</td>
-                            <td><IconButton icon={item.status === 'active' ? 'lock' : 'unlock'}
+                            <td><button className="button-link" onClick={() => setSelectedId(item._id)}>{item.name}</button>{all && <><br /><small>{item._id}</small></>}</td>
+                            <td>{all ? <>{item.email}<br />{item.phone}</> : <>{item.phone || 'Chưa có số điện thoại'}<br /><small>{item.email}</small></>}</td>
+                            {all ? <><td>{item.roleId?.name || roleNames[item.role]}</td>
+                                <td>{item.status === 'active' ? 'Hoạt động' : 'Đã khóa'}</td>
+                                <td>{dateText(item.createdAt)}</td><td>{dateText(item.updatedAt)}</td></> :
+                                <><td>{item.hasAccount ? 'Có tài khoản' : 'Đặt không đăng nhập'}</td><td>{item.orderCount}</td><td>{dateText(item.lastOrderAt)}</td></>}
+                            <td>{all || item.hasAccount ? <IconButton icon={item.status === 'active' ? 'lock' : 'unlock'}
                                 label={item.status === 'active' ? 'Khóa tài khoản' : 'Mở khóa tài khoản'} disabled={saving}
-                                onClick={event => { event.stopPropagation(); changeStatus(item) }} /></td>
+                                onClick={event => { event.stopPropagation(); changeStatus(item) }} /> : '—'}</td>
                         </tr>)}</tbody>
                     </table></div>}
                 <div className="panel-heading"><span>Trang {page}/{pages}</span><div className="toolbar">
@@ -93,22 +95,28 @@ export default function User({ url, all = false }) {
                 </div></div>
             </section>
             {selected && <div className="modal-backdrop"><section className="modal" role="dialog" aria-modal="true" aria-labelledby="account-title">
-                <div className="panel-heading"><h2 id="account-title">Chi tiết tài khoản</h2>
+                <div className="panel-heading"><h2 id="account-title">Chi tiết {all ? 'tài khoản' : 'khách hàng'}</h2>
                     <button className="button button-light" onClick={() => setSelectedId('')}>Đóng</button>
                 </div>
                 <div className="panel-body">
                     <dl className="order-info">
-                        {Object.entries({ 'Mã tài khoản': selected._id, 'Họ tên': selected.name, 'Email': selected.email,
+                        {Object.entries(all ? { 'Mã tài khoản': selected._id, 'Họ tên': selected.name, 'Email': selected.email,
                             'Số điện thoại': selected.phone || 'Chưa bổ sung', 'Vai trò': selected.roleId?.name || roleNames[selected.role],
                             'Trạng thái': selected.status === 'active' ? 'Hoạt động' : 'Đã khóa',
-                            'Ngày tạo': dateText(selected.createdAt), 'Cập nhật gần nhất': dateText(selected.updatedAt) }).map(([label, value]) =>
+                            'Ngày tạo': dateText(selected.createdAt), 'Cập nhật gần nhất': dateText(selected.updatedAt) } : {
+                            'Họ tên': selected.name, 'Số điện thoại': selected.phone || 'Chưa bổ sung', 'Email': selected.email || 'Chưa bổ sung',
+                            'Loại khách': selected.hasAccount ? 'Có tài khoản' : 'Đặt không đăng nhập',
+                            'Địa chỉ nhận gần nhất': selected.address || 'Chưa bổ sung', 'Số đơn đã đặt': selected.orderCount,
+                            'Đặt gần nhất': dateText(selected.lastOrderAt),
+                            ...(selected.hasAccount && { 'Trạng thái tài khoản': selected.status === 'active' ? 'Hoạt động' : 'Đã khóa' }),
+                        }).map(([label, value]) =>
                             <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}
                     </dl>
-                    <h3>Lịch sử khóa / mở khóa</h3>
+                    {(all || selected.hasAccount) && <><h3>Lịch sử khóa / mở khóa</h3>
                     {!selected.statusHistory?.length && <p>Chưa ghi nhận thay đổi.</p>}
                     {selected.statusHistory?.map((entry, index) => <p key={index}>
                         {dateText(entry.changedAt)} · {entry.status === 'active' ? 'Mở khóa' : 'Khóa'} · Người thực hiện {entry.changedBy}
-                    </p>)}
+                    </p>)}</>}
                 </div>
             </section></div>}
         </>

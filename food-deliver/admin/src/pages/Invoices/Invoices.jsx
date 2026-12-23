@@ -3,6 +3,7 @@ import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import axios from 'axios'
 import { toast } from 'react-toastify'
 import { formatMoney, toCents } from '../../../../shared/money.js'
+import { changeInvoiceComparison, dayKey, matchesInvoiceConditions, normalizeInvoiceConditions } from './invoiceConditions.js'
 import './Invoices.css'
 
 const paymentNames = { UNPAID: 'Chưa thanh toán', PAID: 'Đã thanh toán' }
@@ -23,20 +24,10 @@ const fields = {
 const operators = { eq: '=', ne: '≠', gt: '>', lt: '<', gte: '≥', lte: '≤' }
 const dateText = (value) =>
     value ? new Date(value).toLocaleString('vi-VN', { timeZone: 'Asia/Bangkok' }) : 'Chưa ghi nhận'
-const dayKey = (value) => new Date(value).toLocaleDateString('en-CA', { timeZone: 'Asia/Bangkok' })
 const isDate = (value) =>
     /^\d{4}-\d{2}-\d{2}$/.test(value) &&
     !Number.isNaN(Date.parse(value)) &&
     new Date(value).toISOString().slice(0, 10) === value
-const compare = (left, operator, right) =>
-    ({
-        eq: left === right,
-        ne: left !== right,
-        gt: left > right,
-        lt: left < right,
-        gte: left >= right,
-        lte: left <= right,
-    })[operator]
 const readConditions = (value) => {
     const conditions = JSON.parse(value || '[]')
     if (!Array.isArray(conditions) || conditions.length > 12)
@@ -44,6 +35,8 @@ const readConditions = (value) => {
     for (const rule of conditions) {
         if (!rule || !Object.hasOwn(fields, rule.field) || !Object.hasOwn(operators, rule.operator))
             throw new Error('Điều kiện tìm kiếm không hợp lệ.')
+        if (rule.join !== undefined && !['and', 'or'].includes(rule.join))
+            throw new Error('Cách kết hợp điều kiện phải là AND hoặc OR.')
         if (rule.field === 'paymentStatus') {
             if (!['eq', 'ne'].includes(rule.operator) || !Object.hasOwn(paymentNames, rule.value))
                 throw new Error('Trạng thái thanh toán chỉ dùng phép so sánh = hoặc ≠.')
@@ -104,7 +97,7 @@ const Invoices = ({ url, user }) => {
         return () => controller.abort()
     }, [load])
     useEffect(() => {
-        if (invoiceId && !loading && window.matchMedia('(max-width: 1000px)').matches)
+        if (invoiceId && !loading && window.matchMedia('(max-width: 1200px)').matches)
             detailRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
     }, [invoiceId, loading])
     const changeFilter = (key, value) =>
@@ -162,6 +155,7 @@ const Invoices = ({ url, user }) => {
     const search = (params.get('search') || '').trim().toLocaleLowerCase('vi')
     const from = params.get('from') || ''
     const to = params.get('to') || ''
+    const conditionMode = params.get('conditionMode') || 'and'
     let conditions = [],
         filterError = ''
     try {
@@ -169,6 +163,8 @@ const Invoices = ({ url, user }) => {
             throw new Error('Trạng thái thanh toán không hợp lệ.')
         if ((from && !isDate(from)) || (to && !isDate(to))) throw new Error('Ngày lọc không hợp lệ.')
         if (from && to && from > to) throw new Error('Từ ngày phải trước hoặc bằng đến ngày.')
+        if (!['and', 'or'].includes(conditionMode))
+            throw new Error('Cách kết hợp điều kiện phải là AND hoặc OR.')
         conditions = readConditions(params.get('conditions'))
     } catch (error) {
         filterError = error instanceof SyntaxError ? 'Điều kiện nâng cao không hợp lệ.' : error.message
@@ -187,18 +183,9 @@ const Invoices = ({ url, user }) => {
                       invoice.address?.name,
                       invoice.address?.phone,
                       invoice.address?.email,
+                      ...(invoice.items || []).map((item) => item.name),
                   ].some((value) => value?.toLocaleLowerCase('vi').includes(search)) &&
-                  conditions.every(({ field, operator, value }) =>
-                      compare(
-                          field === 'createdAt'
-                              ? day
-                              : field === 'paymentStatus'
-                                ? invoice[field]
-                                : toCents(invoice[field]),
-                          operator,
-                          field === 'createdAt' || field === 'paymentStatus' ? value : toCents(Number(value)),
-                      ),
-                  )
+                  matchesInvoiceConditions(invoice, conditions, conditionMode)
               )
           })
     const pages = Math.max(1, Math.ceil(rows.length / 20))
@@ -267,7 +254,7 @@ const Invoices = ({ url, user }) => {
                             <label className="field">
                                 Tìm hóa đơn
                                 <input
-                                    placeholder="Mã hóa đơn, mã đơn, tên, số điện thoại…"
+                                    placeholder="Mã hóa đơn, mã đơn, tên món, khách hàng…"
                                     value={params.get('search') || ''}
                                     onChange={(event) => changeFilter('search', event.target.value)}
                                 />
@@ -303,25 +290,29 @@ const Invoices = ({ url, user }) => {
                             <summary
                                 onClick={(event) => {
                                     if (!event.currentTarget.parentElement.open) {
-                                        setDraftConditions(conditions)
+                                        setDraftConditions(normalizeInvoiceConditions(conditions, conditionMode))
                                         setAdvancedError('')
                                     }
                                 }}
                             >
                                 Tìm kiếm nâng cao
-                                {conditions.length ? ` (${conditions.length} điều kiện)` : ''}
+                                {conditions.length ? ` (${conditions.length} điều kiện${conditions.some((rule, index) => index > 0 && (rule.join || conditionMode) === 'or') ? ', có OR' : ''})` : ''}
                             </summary>
                             <form
                                 onSubmit={(event) => {
                                     event.preventDefault()
                                     try {
-                                        readConditions(JSON.stringify(draftConditions))
-                                        changeFilter(
-                                            'conditions',
-                                            draftConditions.length
-                                                ? JSON.stringify(draftConditions)
-                                                : '',
-                                        )
+                                        const applied = normalizeInvoiceConditions(draftConditions, conditionMode)
+                                        readConditions(JSON.stringify(applied))
+                                        setParams((previous) => {
+                                            const next = new URLSearchParams(previous)
+                                            if (applied.length) {
+                                                next.set('conditions', JSON.stringify(applied))
+                                            } else next.delete('conditions')
+                                            next.delete('conditionMode')
+                                            next.delete('page')
+                                            return next
+                                        }, { replace: true })
                                         setAdvancedError('')
                                     } catch (error) {
                                         setAdvancedError(error.message)
@@ -339,6 +330,7 @@ const Invoices = ({ url, user }) => {
                                                         previous.map((item, i) =>
                                                             i === index
                                                                 ? {
+                                                                      ...item,
                                                                       field: event.target.value,
                                                                       operator: 'eq',
                                                                       value:
@@ -362,31 +354,31 @@ const Invoices = ({ url, user }) => {
                                         <label className="field">
                                             So sánh
                                             <select
-                                                value={rule.operator}
-                                                onChange={(event) =>
+                                                aria-label={`So sánh điều kiện ${index + 1}`}
+                                                value={`${index === 0 ? 'and' : rule.join || 'and'}:${rule.operator}`}
+                                                onChange={(event) => {
+                                                    const [join, operator] = event.target.value.split(':')
                                                     setDraftConditions((previous) =>
-                                                        previous.map((item, i) =>
-                                                            i === index
-                                                                ? {
-                                                                      ...item,
-                                                                      operator: event.target.value,
-                                                                  }
-                                                                : item,
-                                                        ),
+                                                        changeInvoiceComparison(previous, index, join, operator),
                                                     )
-                                                }
+                                                }}
                                             >
-                                                {Object.entries(operators)
-                                                    .filter(
-                                                        ([key]) =>
-                                                            rule.field !== 'paymentStatus' ||
-                                                            ['eq', 'ne'].includes(key),
-                                                    )
-                                                    .map(([key, name]) => (
-                                                        <option key={key} value={key}>
-                                                            {name}
-                                                        </option>
-                                                    ))}
+                                                {index === 0 && (
+                                                    <option value={`or:${rule.operator}`} disabled={draftConditions.length >= 12}>
+                                                        OR — thêm điều kiện
+                                                    </option>
+                                                )}
+                                                {(index === 0 ? ['and'] : ['and', 'or']).map((join) => (
+                                                    <optgroup key={join} label={index === 0 ? 'Phép so sánh' : join === 'and' ? 'AND — và điều kiện trước' : 'OR — hoặc điều kiện trước'}>
+                                                        {Object.entries(operators)
+                                                            .filter(([key]) => rule.field !== 'paymentStatus' || ['eq', 'ne'].includes(key))
+                                                            .map(([key, name]) => (
+                                                                <option key={key} value={`${join}:${key}`}>
+                                                                    {index === 0 ? name : `${join.toUpperCase()} ${name}`}
+                                                                </option>
+                                                            ))}
+                                                    </optgroup>
+                                                ))}
                                             </select>
                                         </label>
                                         <label className="field">
@@ -457,6 +449,11 @@ const Invoices = ({ url, user }) => {
                                         </button>
                                     </div>
                                 ))}
+                                {draftConditions.length > 0 && (
+                                    <p className="muted invoice-condition-help">
+                                        Chọn OR ở dòng đầu để thêm điều kiện hoặc. Từ dòng thứ hai, AND/OR nối với điều kiện trước; AND được xét trước OR.
+                                    </p>
+                                )}
                                 {advancedError && (
                                     <p className="form-error" role="alert">
                                         {advancedError}
@@ -472,6 +469,7 @@ const Invoices = ({ url, user }) => {
                                                 ...previous,
                                                 {
                                                     field: 'amount',
+                                                    join: 'and',
                                                     operator: 'gte',
                                                     value: '',
                                                 },
@@ -503,10 +501,11 @@ const Invoices = ({ url, user }) => {
                                     <table className="data-table invoices-table">
                                         <thead>
                                             <tr>
-                                                <th>Hóa đơn / Mã đơn</th>
-                                                <th>Khách hàng</th>
+                                                <th className="invoice-reference">Hóa đơn / Mã đơn</th>
+                                                <th className="invoice-products-column">Tên sản phẩm</th>
                                                 <th className="invoice-date">Ngày lập</th>
-                                                <th>Tổng tiền</th>
+                                                <th className="invoice-amount-before">Tiền trước<br />giảm giá</th>
+                                                <th className="invoice-amount-after">Tiền sau<br />giảm giá</th>
                                                 <th className="invoice-payment">Thanh toán</th>
                                             </tr>
                                         </thead>
@@ -544,16 +543,27 @@ const Invoices = ({ url, user }) => {
                                                             {paymentBadge(invoice)}
                                                         </span>
                                                     </td>
-                                                    <td>
-                                                        <strong>
-                                                            {invoice.address?.name || 'Khách vãng lai'}
-                                                        </strong>
-                                                        <small>{invoice.address?.phone}</small>
+                                                    <td className="invoice-products-column">
+                                                        {invoice.items?.length ? (
+                                                            <ul className="invoice-product-list">
+                                                                {invoice.items.map((item, index) => (
+                                                                    <li key={`${item.productId || 'item'}-${index}`}>
+                                                                        <span>{item.name}</span>
+                                                                        <span className="invoice-product-quantity" aria-label={`Số lượng ${item.quantity}`}>
+                                                                            ×{item.quantity}
+                                                                        </span>
+                                                                    </li>
+                                                                ))}
+                                                            </ul>
+                                                        ) : <span className="muted">Chưa có thông tin món ăn</span>}
                                                     </td>
                                                     <td className="invoice-date">
                                                         {dateText(invoice.createdAt)}
                                                     </td>
-                                                    <td>
+                                                    <td className="invoice-amount-before">
+                                                        {formatMoney(invoice.totalBeforeDiscount)}
+                                                    </td>
+                                                    <td className="invoice-amount-after">
                                                         <strong>{formatMoney(invoice.amount)}</strong>
                                                     </td>
                                                     <td className="invoice-payment">
@@ -626,6 +636,63 @@ const Invoices = ({ url, user }) => {
                                             <h2>Chi tiết hóa đơn</h2>
                                             {paymentBadge(selected)}
                                         </div>
+                                        <div className="table-scroll">
+                                            <table className="data-table invoice-items">
+                                                <thead>
+                                                    <tr>
+                                                        <th className="invoice-item-name">Món ăn</th>
+                                                        <th className="invoice-item-quantity">Số lượng</th>
+                                                        <th className="invoice-item-price">Đơn giá</th>
+                                                        <th className="invoice-item-total">Thành tiền</th>
+                                                    </tr>
+                                                </thead>
+                                                <tbody>
+                                                    {selected.items.map((item, index) => (
+                                                        <tr key={item.productId || index}>
+                                                            <td>{item.name}</td>
+                                                            <td className="invoice-item-quantity">{item.quantity}</td>
+                                                            <td className="invoice-item-price">{formatMoney(item.originalPrice ?? item.price)}</td>
+                                                            <td className="invoice-item-total">
+                                                                {formatMoney(
+                                                                    (toCents(item.originalPrice ?? item.price) * item.quantity) /
+                                                                        100,
+                                                                )}
+                                                            </td>
+                                                        </tr>
+                                                    ))}
+                                                </tbody>
+                                            </table>
+                                        </div>
+                                        <dl className="invoice-totals">
+                                            <div>
+                                                <dt>Tiền món</dt>
+                                                <dd>{formatMoney(selected.subtotal)}</dd>
+                                            </div>
+                                            <div>
+                                                <dt>Phí giao hàng</dt>
+                                                <dd>{formatMoney(selected.deliveryFee)}</dd>
+                                            </div>
+                                            <div>
+                                                <dt>Tổng trước giảm</dt>
+                                                <dd>{formatMoney(selected.totalBeforeDiscount)}</dd>
+                                            </div>
+                                            <div>
+                                                <dt>Giảm giá{selected.promotionCode ? ` (${selected.promotionCode})` : ''}</dt>
+                                                <dd>−{formatMoney(selected.discountAmount)}</dd>
+                                            </div>
+                                            {selected.productDiscountAmount > 0 && <div><dt>Trong đó: giảm sản phẩm</dt><dd>−{formatMoney(selected.productDiscountAmount)}</dd></div>}
+                                            {selected.invoiceDiscountAmount > 0 && <div><dt>Trong đó: giảm hóa đơn ({selected.invoicePromotionCode})</dt><dd>−{formatMoney(selected.invoiceDiscountAmount)}</dd></div>}
+                                            {selected.voucherDiscountAmount > 0 && <div><dt>Trong đó: voucher ({selected.promotionCode})</dt><dd>−{formatMoney(selected.voucherDiscountAmount)}</dd></div>}
+                                            <div className="invoice-grand-total">
+                                                <dt>Phải thanh toán</dt>
+                                                <dd>{formatMoney(selected.amount)}</dd>
+                                            </div>
+                                        </dl>
+                                    </section>
+                                    <section className="panel">
+                                        <div className="panel-heading">
+                                            <h2>Thông tin hóa đơn và khách hàng</h2>
+                                        </div>
                                         <div className="panel-body invoice-meta">
                                             <dl>
                                                 <div>
@@ -670,58 +737,6 @@ const Invoices = ({ url, user }) => {
                                                 )}
                                             </dl>
                                         </div>
-                                        <div className="table-scroll">
-                                            <table className="data-table invoice-items">
-                                                <thead>
-                                                    <tr>
-                                                        <th>Món ăn</th>
-                                                        <th>Số lượng</th>
-                                                        <th>Đơn giá</th>
-                                                        <th>Thành tiền</th>
-                                                    </tr>
-                                                </thead>
-                                                <tbody>
-                                                    {selected.items.map((item, index) => (
-                                                        <tr key={item.productId || index}>
-                                                            <td>{item.name}</td>
-                                                            <td>{item.quantity}</td>
-                                                            <td>{formatMoney(item.originalPrice ?? item.price)}</td>
-                                                            <td>
-                                                                {formatMoney(
-                                                                    (toCents(item.originalPrice ?? item.price) * item.quantity) /
-                                                                        100,
-                                                                )}
-                                                            </td>
-                                                        </tr>
-                                                    ))}
-                                                </tbody>
-                                            </table>
-                                        </div>
-                                        <dl className="invoice-totals">
-                                            <div>
-                                                <dt>Tiền món</dt>
-                                                <dd>{formatMoney(selected.subtotal)}</dd>
-                                            </div>
-                                            <div>
-                                                <dt>Phí giao hàng</dt>
-                                                <dd>{formatMoney(selected.deliveryFee)}</dd>
-                                            </div>
-                                            <div>
-                                                <dt>Tổng trước giảm</dt>
-                                                <dd>{formatMoney(selected.totalBeforeDiscount)}</dd>
-                                            </div>
-                                            <div>
-                                                <dt>Giảm giá{selected.promotionCode ? ` (${selected.promotionCode})` : ''}</dt>
-                                                <dd>−{formatMoney(selected.discountAmount)}</dd>
-                                            </div>
-                                            {selected.productDiscountAmount > 0 && <div><dt>Trong đó: giảm sản phẩm</dt><dd>−{formatMoney(selected.productDiscountAmount)}</dd></div>}
-                                            {selected.invoiceDiscountAmount > 0 && <div><dt>Trong đó: giảm hóa đơn ({selected.invoicePromotionCode})</dt><dd>−{formatMoney(selected.invoiceDiscountAmount)}</dd></div>}
-                                            {selected.voucherDiscountAmount > 0 && <div><dt>Trong đó: voucher ({selected.promotionCode})</dt><dd>−{formatMoney(selected.voucherDiscountAmount)}</dd></div>}
-                                            <div className="invoice-grand-total">
-                                                <dt>Phải thanh toán</dt>
-                                                <dd>{formatMoney(selected.amount)}</dd>
-                                            </div>
-                                        </dl>
                                     </section>
                                     <aside className="panel">
                                         <div className="panel-heading">

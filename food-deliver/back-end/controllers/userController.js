@@ -1,6 +1,7 @@
 import customerModel from "../models/customerModel.js";
 import userModel from "../models/userModel.js";
 import Staff from "../models/staffModel.js";
+import Order from "../models/orderModel.js";
 import mongoose from "mongoose";
 import jwt from "jsonwebtoken";
 import bcrypt from "bcrypt";
@@ -150,6 +151,45 @@ const listUsers = handle(async ({ query }) => {
         createdAt: item.createdAt || item._id.getTimestamp() })),
         total, page, limit, pages: Math.max(1, Math.ceil(total / limit)) };
 });
+const listCustomers = handle(async ({ query }) => {
+    const page = Number(query.page || 1), limit = Number(query.limit || 20);
+    const search = query.search || "", status = query.status || "";
+    if (!Number.isSafeInteger(page) || page < 1 || !Number.isInteger(limit) || limit < 1 || limit > 100 ||
+        typeof search !== "string" || search.length > 100 || !["", "active", "deactive"].includes(status)) fail("Bộ lọc khách hàng không hợp lệ.");
+    const [accounts, profiles, orders] = await Promise.all([
+        userModel.find({ role: "user" }).select("name email phone status createdAt updatedAt statusHistory").lean(),
+        customerModel.find().select("userId phone addresses").lean(),
+        Order.find().select("customerId address date").sort({ date: -1, _id: -1 }).lean(),
+    ]);
+    const contacts = new Map();
+    for (const order of orders) {
+        const phone = (order.address?.phone || "").replace(/[\s+().-]/g, "").replace(/^84(\d{9})$/, "0$1");
+        const key = order.customerId ? `customer:${order.customerId}` : `guest:${phone || order._id}`;
+        const current = contacts.get(key);
+        if (current) current.orderCount++;
+        else contacts.set(key, { _id: key, name: order.address?.name || "Khách đặt hàng", phone,
+            email: order.address?.email || "", address: order.address?.address || "",
+            orderCount: 1, lastOrderAt: order.date, hasAccount: false });
+    }
+    const profilesByUser = new Map(profiles.map(item => [String(item.userId), item]));
+    const customers = accounts.map(account => {
+        const profile = profilesByUser.get(String(account._id));
+        const key = `customer:${profile?._id}`, contact = contacts.get(key);
+        const savedAddress = profile?.addresses.find(item => item.isDefault);
+        contacts.delete(key);
+        return { ...account, hasAccount: true, phone: account.phone || profile?.phone || contact?.phone || "",
+            address: contact?.address || (savedAddress ? [savedAddress.address, savedAddress.ward, savedAddress.city].filter(Boolean).join(", ") : ""),
+            orderCount: contact?.orderCount || 0, lastOrderAt: contact?.lastOrderAt,
+            createdAt: account.createdAt || account._id.getTimestamp() };
+    });
+    customers.push(...contacts.values());
+    const keyword = search.trim().toLocaleLowerCase("vi-VN");
+    const data = customers.filter(item => (!status || item.status === status) &&
+        [item._id, item.name, item.email, item.phone, item.address].some(value => String(value || "").toLocaleLowerCase("vi-VN").includes(keyword)))
+        .sort((a, b) => new Date(b.lastOrderAt || b.createdAt) - new Date(a.lastOrderAt || a.createdAt) || String(a._id).localeCompare(String(b._id)));
+    return { data: data.slice((page - 1) * limit, page * limit), total: data.length, page, limit,
+        pages: Math.max(1, Math.ceil(data.length / limit)) };
+});
 const updateUserStatus = handle(async (req) => {
     const { userId, status } = req.body || {};
     if (!mongoose.isObjectIdOrHexString(userId) || !["active", "deactive"].includes(status)) fail("Trạng thái tài khoản không hợp lệ.");
@@ -173,4 +213,4 @@ const removeUser = async (req, res) => {
     }
 };
 export { loginUser, registerUser, getCurrentUser, logoutUser, getProfile, saveProfile, saveAddress,
-    removeUser, listUsers, updateUserStatus, phoneNumber, ensureUnique };
+    removeUser, listUsers, listCustomers, updateUserStatus, phoneNumber, ensureUnique };

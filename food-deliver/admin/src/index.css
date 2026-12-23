@@ -242,6 +242,19 @@ small,
     border-bottom: 0;
 }
 
+.customer-table .data-table { table-layout: fixed; white-space: normal; }
+.customer-table th, .customer-table td { padding: 14px 12px; overflow-wrap: anywhere; }
+.customer-table th:nth-child(1) { width: 21%; }
+.customer-table th:nth-child(2) { width: 24%; }
+.customer-table th:nth-child(3) { width: 18%; }
+.customer-table th:nth-child(4) { width: 8%; }
+.customer-table th:nth-child(5) { width: 19%; }
+.customer-table th:nth-child(6) { width: 10%; }
+.customer-table .button-link { text-align: left; }
+@media (max-width: 700px) {
+    .customer-table .data-table { min-width: 620px; }
+}
+
 .cell-person {
     display: flex;
     align-items: center;

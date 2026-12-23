@@ -211,6 +211,69 @@ describe(
             await mongoose.disconnect();
         });
 
+        test('customer directory includes guests, latest contacts and linked order counts without creating accounts', async () => {
+            const profile = await Customer.create({ userId: accounts.customer._id, phone: '0901234567' });
+            try {
+                const first = await createOrder(), latest = await createOrder(), member = await createOrder(), separate = await createOrder();
+                await orderModel.updateOne({ _id: first._id }, { $set: { date: new Date('2026-01-02'), 'address.name': 'Old contact' } });
+                await orderModel.updateOne({ _id: latest._id }, { $set: { date: new Date('2026-12-02'), status: 'CANCELLED',
+                    'address.phone': '+84 901 234 567', 'address.name': 'Latest guest', 'address.email': 'guest@example.com', 'address.address': 'New address' } });
+                await orderModel.updateOne({ _id: member._id }, { $set: { customerId: profile._id } });
+                await orderModel.updateOne({ _id: separate._id }, { $set: { 'address.phone': '0909999999' } });
+                const before = await orderModel.find().sort({ _id: 1 }).lean();
+                const userCount = await userModel.countDocuments(), profileCount = await Customer.countDocuments();
+                const response = await request('/user/customers', undefined, 'admin');
+                assert.equal(response.status, 200);
+                assert.equal(response.data.total, 3);
+                const guest = response.data.data.find(item => item.name === 'Latest guest');
+                assert.equal(guest.phone, '0901234567');
+                assert.equal(guest.email, 'guest@example.com');
+                assert.equal(guest.address, 'New address');
+                assert.equal(guest.orderCount, 2);
+                assert.equal(guest.lastOrderAt, '2026-12-02T00:00:00.000Z');
+                assert.equal(guest.hasAccount, false);
+                const customer = response.data.data.find(item => item._id === String(accounts.customer._id));
+                assert.equal(customer.hasAccount, true);
+                assert.equal(customer.orderCount, 1);
+                assert.equal(customer.phone, '0901234567');
+                assert.equal(await userModel.countDocuments(), userCount);
+                assert.equal(await Customer.countDocuments(), profileCount);
+                assert.deepEqual(await orderModel.find().sort({ _id: 1 }).lean(), before);
+                for (const secretField of ['trackingHash', 'password', 'requestKey', 'sessionVersion'])
+                    assert.equal(JSON.stringify(response.data).includes(secretField), false);
+                const accountsOnly = await request('/user/list?scope=all', undefined, 'admin');
+                assert.equal(accountsOnly.data.total, userCount);
+                assert.equal(accountsOnly.data.data.some(item => item.name === 'Latest guest'), false);
+            } finally { await Customer.deleteOne({ _id: profile._id }); }
+        });
+        test('customer directory supports literal contact search, account status and pagination', async () => {
+            const order = await createOrder();
+            await orderModel.updateOne({ _id: order._id }, { $set: { 'address.name': 'Guest [test]', 'address.email': 'guest@example.com' } });
+            for (const keyword of ['[test]', '0901234567', 'guest@example.com', 'Original delivery']) {
+                const result = await request('/user/customers?search=' + encodeURIComponent(keyword), undefined, 'admin');
+                assert.equal(result.status, 200);
+                assert.equal(result.data.total, 1);
+                assert.equal(result.data.data[0].hasAccount, false);
+            }
+            const active = await request('/user/customers?status=active', undefined, 'admin');
+            assert.equal(active.data.total, 1);
+            assert.equal(active.data.data[0].hasAccount, true);
+            assert.equal(active.data.data[0].orderCount, 0);
+            const first = await request('/user/customers?limit=1', undefined, 'admin');
+            const second = await request('/user/customers?limit=1&page=2', undefined, 'admin');
+            assert.equal(first.data.pages, 2);
+            assert.notEqual(first.data.data[0]._id, second.data.data[0]._id);
+            assert.equal((await request('/user/customers?search=missing', undefined, 'admin')).data.total, 0);
+            for (const filter of ['page=0', 'limit=101', 'status=other', 'search=a&search=b'])
+                assert.equal((await request('/user/customers?' + filter, undefined, 'admin')).status, 400);
+        });
+        test('customer contact directory is accessible only by authenticated administrators', async () => {
+            assert.equal((await request('/user/customers', undefined, null)).status, 401);
+            assert.equal((await request('/user/customers', undefined, 'customer')).status, 403);
+            assert.equal((await request('/user/customers', undefined, 'manager')).status, 403);
+            assert.equal((await request('/user/customers', undefined, 'admin')).status, 200);
+        });
+
         test('staff profiles, account linking and single-role assignment follow UC-11 to UC-18', async () => {
             const input = { staffCode: 'NV-PROFILE', name: 'Profile only', phone: '0912345678',
                 email: 'staff-profile@example.com', address: '12 Test', position: 'Phục vụ',

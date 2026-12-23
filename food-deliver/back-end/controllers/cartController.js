@@ -130,14 +130,12 @@ const migrateLegacyCartData = async (user, cartId) => {
         }
     }
 
-    // Clear legacy data only after migration succeeds
     user.cartData = {};
     user.markModified("cartData");
     await user.save();
 };
 
-
-//  Chuyển đổi danh sách các tài liệu cartDetail thành một đối tượng với productId làm key và quantity làm value
+// Đọc các món trong giỏ hàng
 const getCartItems = async (cartId) => {
     const details = await cartDetailModel.find({ cartId })
         .select("productId quantity")
@@ -336,7 +334,7 @@ const deleteItem = async (req, res) => {
         });
     }
 };
-
+ // Xóa toàn bộ món trong giỏ hàng
 const clearCart = async (req, res) => {
     try {
         const cart = await getCustomerCart(req.user.id);

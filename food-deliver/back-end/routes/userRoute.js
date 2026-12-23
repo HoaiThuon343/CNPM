@@ -1,5 +1,5 @@
 import express from 'express';
-import { loginUser, registerUser, getCurrentUser, removeUser, listUsers, updateUserStatus} from '../controllers/userController.js';
+import { loginUser, registerUser, getCurrentUser, removeUser, listUsers, listCustomers, updateUserStatus} from '../controllers/userController.js';
 import checkAuth from '../middleware/checkAuth.js';
 import checkRole from '../middleware/checkRole.js';
 import checkPermission from '../middleware/checkPermission.js';
@@ -32,6 +32,7 @@ userRouter.post('/staff/:id/role', checkAuth, checkRole(['admin']), assignStaffR
 // Middleware chỉ cho phép admin truy cập
 userRouter.post('/remove', checkAuth, checkRole(['admin']), removeUser); 
 userRouter.get('/list', checkAuth, checkRole(['admin']), listUsers);
+userRouter.get('/customers', checkAuth, checkRole(['admin']), listCustomers);
 userRouter.post('/update-status', checkAuth, checkRole(['admin']), updateUserStatus);
 
 export default userRouter;
