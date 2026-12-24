@@ -11,7 +11,6 @@ import { initializeStaff } from './models/staffModel.js'
 import orderModel from './models/orderModel.js'
 import invoiceModel from './models/invoiceModel.js'
 import categoryModel, { initializeCategories } from './models/categoryModel.js'
-import droneRouter from "./routes/droneRoute.js"
 import inventoryRouter from './routes/inventoryRoute.js'
 import promotionRouter from './routes/promotionRoute.js'
 import Promotion from './models/promotionModel.js'
@@ -51,7 +50,6 @@ app.use('/images', express.static('uploads'))
 app.use("/api/user", userRouter)
 app.use("/api/cart", cartRouter)
 app.use("/api/order", orderRouter)
-app.use("/api/drone", droneRouter)
 app.use('/api/inventory', inventoryRouter)
 app.use('/api/promotions', promotionRouter)
 

@@ -4,7 +4,6 @@ import logout from './icon/logout.png'
 import restaurant from './icon/restaurant.png'
 import logo from './logo/logo.jpeg'
 import upload from './icon/upload_area.png'
-import drone from './icon/drone.png'
 import delivery from './icon/delivery.png'
 import parcel_icon from './icon/parcel_icon.png'
 export const currency = '$'
@@ -15,7 +14,6 @@ export const assets ={
     logout,
     restaurant,
     upload_area: upload,
-    drone,
     delivery,
     parcel_icon
 }

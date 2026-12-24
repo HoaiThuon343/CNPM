@@ -136,7 +136,7 @@
     max-width: 180px;
 }
 
-.action-buttons button, .drone-waiting button {
+.action-buttons button {
     padding: 10px 12px;
     border: none;
     border-radius: 5px;
@@ -202,7 +202,7 @@
     width: 100%;
 }
 
-.drone-waiting-text {
+.pickup-waiting-text {
     font-size: 14px;
     font-weight: 700;
     color: #0f5132; 
