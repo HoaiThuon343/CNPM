@@ -9,6 +9,7 @@
     "create-admin": "node scripts/createAdmin.js",
     "seed-orders-2026": "node scripts/seedOrders2026.js",
     "seed-purchases-2026": "node scripts/seedPurchases2026.js",
+    "export-db": "node scripts/exportDatabase.js",
     "test": "node --test"
   },
   "author": "",

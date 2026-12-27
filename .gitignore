@@ -26,3 +26,6 @@ Thumbs.db
 
 # Uploaded files
 **/uploads/
+
+# Local database exports
+/exports/
